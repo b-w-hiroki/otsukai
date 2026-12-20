@@ -418,19 +418,6 @@ exports.notifyReaction = functions
     return null;
   });
 
-/**
- * ごほうびポイントの付与・返却（サーバー側）。
- * クライアントで付与するとルールで偽造を防げないため、status の遷移を見て
- * サーバーが加減算する。同じ update が二重に届いても遷移は1回しか起きないので
- * 二重付与にならない。
- * - claimed/open → done: 完了者に付与（ふつう1 / 大変2 / めちゃ大変3、急ぎ+1）
- * - done → open: 完了していた人から同額を返却（0未満にはしない）
- */
-function requestPoints(r) {
-  const base = r.diff === "extreme" ? 3 : r.diff === "hard" ? 2 : 1;
-  return base + (r.urgent ? 1 : 0);
-}
-
 // ===== ウィークリーミッション（定番ミッション） =====
 // 家族からもらうミッションとは別の、毎週自動リセットされる定番ミッション。
 // 進捗カウンタは families/{id}/weekly/{weekKey}/{uid} にサーバーが記録し、
@@ -485,6 +472,12 @@ async function bumpWeekly(familyId, uid, metric, delta) {
   }
 }
 
+// Keep the existing trigger name but retire its legacy financial writes.
+// DEPLOY ORDER: publish hardened RTDB rules first, drain/audit the old
+// operation + old trigger queue, then deploy this version (gate OFF).
+// Even after disabling the callable gate, late unmarked events cannot
+// change balances. Never re-enable legacy direct status writes as rollback.
+// Old in-flight function instances still require the pre-deploy drain.
 exports.awardPoints = functions
   .region(REGION)
   .runWith(RUNTIME_OPTS)
@@ -494,31 +487,15 @@ exports.awardPoints = functions
     const before = change.before.val() || {};
     const after = change.after.val() || {};
     if (before.status === after.status) return null;
-    // Atomic callable already includes points and weekly in its committed transaction.
-    // Legacy writes do not change this protected revision.
-    if (after.shoppingMutation === "atomic-v1" && after.shoppingRevision && before.shoppingRevision !== after.shoppingRevision) return null;
-    const { familyId } = context.params;
-    const db = admin.database();
-    try {
-      if (after.status === "done" && before.status !== "done" && after.completedBy) {
-        const pts = requestPoints(after);
-        await db
-          .ref(`families/${familyId}/points/${after.completedBy}`)
-          .transaction((v) => Math.max(0, (v || 0) + pts));
-        // ウィークリーミッションの進捗
-        await bumpWeekly(familyId, after.completedBy, "completed", 1);
-        if (after.urgent) await bumpWeekly(familyId, after.completedBy, "urgentCompleted", 1);
-      } else if (before.status === "done" && after.status !== "done" && before.completedBy) {
-        const pts = requestPoints(before);
-        await db
-          .ref(`families/${familyId}/points/${before.completedBy}`)
-          .transaction((v) => Math.max(0, (v || 0) - pts));
-        await bumpWeekly(familyId, before.completedBy, "completed", -1);
-        if (before.urgent) await bumpWeekly(familyId, before.completedBy, "urgentCompleted", -1);
-      }
-    } catch (e) {
-      console.error("awardPoints failed", familyId, e);
-    }
+    if (after.shoppingMutation === "atomic-v1" && after.shoppingRevision &&
+        before.shoppingRevision !== after.shoppingRevision) return null;
+    // An unmarked update after cutover needs operator reconciliation, not
+    // automatic credit/debit. Do not log personal item/user content.
+    console.warn("LEGACY_SHOPPING_EVENT_AFTER_CUTOVER", {
+      eventId: context.eventId || null,
+      familyId: context.params.familyId,
+      requestId: context.params.requestId
+    });
     return null;
   });
 
@@ -885,8 +862,9 @@ exports.redeemFamilyInvite = functions.region(REGION).runWith(RUNTIME_OPTS)
     }
   });
 
-// Deploy only after changed awardPoints is active; keep the gate off until
-// hardened database rules and the prior-client cutover have been verified.
+// Deploy only after the hardened rules have stopped legacy status writes and
+// old events have been drained/audited. Keep the gate off until this version,
+// including audit-only awardPoints, and the new client are verified.
 const { makeShoppingHandler } = require("./shopping-callable");
 exports.shoppingCommand = functions.region(REGION).runWith(RUNTIME_OPTS).https.onCall(
   makeShoppingHandler({functions,admin,sendToFamily})

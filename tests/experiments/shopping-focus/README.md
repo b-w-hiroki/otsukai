@@ -42,10 +42,13 @@ npx firebase emulators:exec --project demo-otsukai-release-check --config fireba
 
 ## 本番反映前の停止条件
 1. 上記の未検証・失敗・移行方針を解決し、必須CIと独立レビューを完了。既存Blazeプラン内の従量課金の承認は取得済。追加契約・プラン変更をしない。
-2. 既存の本番ルール・DBと移行を人が検証し、バックアップと復旧計画、メンテナンス時間を準備。進行中の旧操作と旧ポイントイベントを排出する。
-3. Functionsの追加と既存awardPoints/アーカイブ変更を反映（既存リージョン・メモリ・Scheduler数を維持）。shoppingRelease/atomicV1Enabled は false。
-4. Firebase Console で新ルールを読み合わせて手動公開。masterへのready/mergeは人が実施する。新UIとお知らせが同時に配信された後、承認されたリリースゲートを有効化し受入検査。
-5. 障害時はゲートをfalseにして状態変更を停止、データを監査。ルールを旧版に単純復元しない。
+2. v168の具体的な切替順序は [デプロイルール](../../../docs/rules/deploy.md#v168-買い物モード切替特別手順順序厳守) に従う。**ルール公開・旧操作／旧イベント排出と監査が Functions デプロイより先**。旧購入中の部分更新や不明イベントが残る場合は停止。
+3. 新 `awardPoints` は遅延した無印イベントを監査ログに残し、ポイントや週次進捗を変更しない。ゲートOFFへの切戻しでも旧方式は復活しない。旧関数の実行中インスタンスは切替前に排出する必要がある。
+4. 以下の追加テストで新版イベントの再配信・遅延旧イベント・ゲートOFF時の不変性を検査する（実RTDB、実Functions SDKのハンドラー直接呼び出し。Functions Emulatorのイベント配送試験ではない）。
+   ```bash
+   npx firebase emulators:exec --project demo-otsukai-release-check --config firebase.release-qa.json --only auth,database 'node cutover-event-audit.cjs'
+   ```
+5. 実務運用の排出確認、バックアップ、公開日は未実施。全条件を満たすまでデプロイしない。
 
 本ドラフトでは、本番FunctionsやDBルールは未変更。すべての出荷条件を満たしてから人がready/mergeし、承認済みの本番手順を実施する。
 
