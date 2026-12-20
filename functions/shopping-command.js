@@ -161,17 +161,23 @@ function plan(family,uid,raw,at=Date.now()){
 // No network side effect is performed from the retried transaction callback.
 async function transact(ref,uid,raw,at=Date.now()){
   const cmd=normalize(raw);
-  // Warm the cache; membership authorization is still repeated INSIDE transaction callback.
-  await ref.once("value");
-  let outcome, problem;
-  const result=await ref.transaction(family=>{
-    outcome=undefined;problem=undefined;
-    try {outcome=plan(family,uid,cmd,at);return outcome.replay?undefined:outcome.next;}
-    catch(e){problem=e;return undefined;}
-  },undefined,false);
-  if(problem)throw problem;
-  if(!outcome||(!outcome.replay&&!result.committed))reject("aborted","CONTENTION_RETRY");
-  return outcome;
+  // Keep the SDK subscription live through the transaction. A one-shot read can
+  // unsubscribe before the callback runs, so the callback sees a cold null.
+  let listener;
+  try {
+    await new Promise((resolve,reject)=>{listener=ref.on("value",resolve,reject);});
+    let outcome, problem;
+    const result=await ref.transaction(family=>{
+      outcome=undefined;problem=undefined;
+      try {outcome=plan(family,uid,cmd,at);return outcome.replay?undefined:outcome.next;}
+      catch(e){problem=e;return undefined;}
+    },undefined,false);
+    if(problem)throw problem;
+    if(!outcome||(!outcome.replay&&!result.committed))reject("aborted","CONTENTION_RETRY");
+    return outcome;
+  } finally {
+    if(listener)ref.off("value",listener);
+  }
 }
 // The scheduler must re-check current status/age inside the same family transaction.
 function planArchive(family,cutoff){
