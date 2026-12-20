@@ -7,6 +7,9 @@ shutil.copytree(src,dst,ignore=shutil.ignore_patterns('node_modules','.git','sho
 (dst/'firebase-config.js').write_text('self.FIREBASE_CONFIG={apiKey:"local-test-only"}; self.FIREBASE_VAPID_KEY="";\n')
 p=dst/'tests/harness.mjs'
 s=p.read_text()
+if "shopping planner adapter contract changed" in s:
+    print("Using integrated local-only regression harness")
+    raise SystemExit(0)
 s=s.replace('const preinstalled = "/opt/pw-browsers/chromium";','const preinstalled = process.env.CHROME_PATH || "/opt/pw-browsers/chromium";')
 s=s.replace('const p = decodeURIComponent(new URL(req.url, "http://x").pathname);','''const p = decodeURIComponent(new URL(req.url, "http://x").pathname);
       if (opts.reject?.(p, req.url)) { res.writeHead(503); return res.end("injected local fault"); }''')

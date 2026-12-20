@@ -865,6 +865,7 @@ button, a, [role="button"] { touch-action: manipulation; -webkit-user-select: no
   flex: 1; min-height: 0;
   overscroll-behavior: contain;
 }
+#sheet-add { max-height: 90vh; max-height: 90dvh; }
 #sheet-add .sheet-content { padding-bottom: 6px; }
 /* ヘッダーはスクロールしても常に見える位置に固定（重複定義を統合） */
 .sheet-header {
@@ -1429,6 +1430,8 @@ button, a, [role="button"] { touch-action: manipulation; -webkit-user-select: no
   white-space: nowrap;
 }
 .req-row.done .req-row-hint { opacity: 0.6; }
+/* 履歴の取消対象外表示と操作は薄くしすぎない。完了は取り消し線と✓で示す。 */
+#history-list .req-row.done, #history-list .req-row.done .req-row-hint { opacity: 1; }
 .req-row-meta {
   display: flex; align-items: center; gap: 4px; flex-shrink: 0;
 }

@@ -94,6 +94,9 @@ try {
   await p.waitForFunction(async n=>(await db.ref("families/fam1/stats/uid-parent/completedCount").once("value")).val()===n+1,completedBefore);
   check("single sequential completion increments stub stat",true);
   await t.openHistory();
+  const historyOld = p.locator("#history-list .req-row").filter({hasText:"取り消し対象外（旧購入など）"});
+  check("legacy purchases remain visible with no revert action",await historyOld.count()>0 && await historyOld.locator('[data-act="reopen"]').count()===0);
+  check("only receipt-marked new purchase offers revert",await p.locator('#history-list [data-act="reopen"][data-id="mine"]').isVisible());
   await p.click('[data-act="reopen"][data-id="mine"]');
   await p.waitForFunction(()=>state.requests.mine.status==="open");
   await p.waitForFunction(async n=>(await db.ref("families/fam1/stats/uid-parent/completedCount").once("value")).val()===n,completedBefore);

@@ -23,7 +23,7 @@ try {
   const current = p.locator("#history-list .req-row",{hasText:"新記録の牛乳"});
   for (const w of [320,390]){
     await p.setViewportSize({width:w,height:744});
-    check(w+" legacy reason shown and undo absent",await legacy.getByText("取り消しに必要な購入記録がありません").isVisible()&&await legacy.locator("[data-act=reopen]").count()===0);
+    check(w+" legacy reason shown and undo absent",await legacy.getByText("取り消し対象外（旧購入など）").isVisible()&&await legacy.locator("[data-act=reopen]").count()===0);
     check(w+" current undo is visible",await current.getByRole("button",{name:"買い物リストに戻す"}).isVisible());
     check(w+" history has no page overflow",await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
   }
@@ -41,7 +41,7 @@ try {
   check("fixture used a real planner receipt",receipt.saved?.kind==="complete");
   const broken = await snapshot();
   await current.getByRole("button",{name:"買い物リストに戻す"}).click();
-  await p.waitForFunction(()=>document.body.textContent.includes("過去の購入記録は整合性確認が必要です"));
+  await p.waitForFunction(()=>document.body.textContent.includes("購入の証跡が確認できないため"));
   check("missing original receipt leaves family record unchanged",await snapshot()===broken);
   await p.evaluate(async ({id,saved})=>{await db.ref("families/fam1/shoppingOps/"+id).set(saved);},receipt);
   await current.getByRole("button",{name:"買い物リストに戻す"}).click();

@@ -33,8 +33,9 @@ try{
   check("older articles retained",before>1);
   await list.locator(FIRST).click();
   await list.waitForSelector("#items article");
-  check("article renders all 5 items",await list.locator("#items article").count()===5&&await list.locator("#head").innerText().then(s=>s.includes(TITLE)));
+  check("article renders all 6 items",await list.locator("#items article").count()===6&&await list.locator("#head").innerText().then(s=>s.includes(TITLE)));
   check("article uses real labels",await list.locator("#items").innerText().then(s=>["自分の担当だけ","＋ 追加","よく買う","アップデート"].every(t=>s.includes(t))));
+  check("legacy purchase policy is explicit in actual article",await list.locator("#items").innerText().then(s=>["更新前の購入は取り消し対象外","新版で完了した購入","履歴はこれまでどおり"].every(t=>s.includes(t))));
   for(const [w,h] of [[320,568],[390,844]]){
     await list.setViewportSize({width:w,height:h});await t.sleep(100);
     check("detail page no horizontal overflow "+w,await list.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));

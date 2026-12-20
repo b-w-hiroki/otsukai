@@ -18,7 +18,8 @@ async function seed() {
         child: { role: "member", memberRole: "child", name: "Child" },
         legacy: { role: "member", name: "Legacy" }
       },
-      requests: { one: { name: "Synthetic item" } }
+      requests: { one: { name: "Synthetic item",status:"open",requestedBy:"child",requestedAt:1 } },
+      stats: { child:{requestedCount:1, claimedCount:0, completedCount:0} }, stocks: { one:{name:"Synthetic item",level:"out"} }
     });
     await context.database().ref("invites/LEGACY").set(family);
   });
@@ -48,9 +49,23 @@ async function run() {
   await assertFails(member("legacy").update({ role: "admin", memberRole: "parent" }));
   await assertSucceeds(member("child").update({ name: "Child renamed" }));
   await assertSucceeds(member("legacy").update({ name: "Legacy renamed" }));
-  await assertSucceeds(db("child").ref(`families/${family}/requests/new`).set({ name: "Allowed" }));
+  await assertFails(db("child").ref(`families/${family}/requests/new`).set({ name: "Old shape" }));
+  await assertSucceeds(db("child").ref(`families/${family}/requests/new`).set({ name: "Allowed", status:"open", requestedBy:"child",requestedAt:1 }));
+  await assertSucceeds(db("child").ref(`families/${family}/requests/one`).update({name:"Edited",memo:"shared"}));
+  await assertSucceeds(db("parent").ref(`families/${family}/requests/one/memo`).set("shared by parent"));
+  await assertSucceeds(db("child").ref(`families/${family}/stocks/one/level`).set("low"));
+  for (const uid of ["parent","child"]) {
+    const f=db(uid).ref(`families/${family}`);
+    await assertFails(f.child("requests/one").update({status:"done",completedBy:uid}));
+    await assertFails(f.child("requests/one").remove());
+    await assertFails(f.child("stats/child/completedCount").set(99));
+    await assertFails(f.update({"requests/one/status":"done","stocks/one/level":"ok"}));
+    await assertFails(f.child("shoppingOps/forged").set({uid}));
+    await assertFails(db(uid).ref("shoppingRelease/atomicV1Enabled").set(true));
+    await assertFails(f.child("requests/forged").set({name:"Forged",status:"open",requestedBy:uid,requestedAt:1,shoppingRevision:"spoof"}));
+  }
   await assertSucceeds(member("parent").update({ name: "Parent renamed" }));
-  await assertSucceeds(db("parent").ref(`families/${family}/members/new-child`).set({ role: "member", memberRole: "child" }));
+  await assertFails(db("parent").ref(`families/${family}/members/new-child`).set({ role: "member", memberRole: "child" })); // Callable invitation required
   await assertFails(db("child").ref("families/other-family").once("value"));
   await assertFails(db("child").ref("families/other-family/requests/new").set({ name: "No" }));
 }

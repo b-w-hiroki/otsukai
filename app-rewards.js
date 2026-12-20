@@ -64,7 +64,7 @@ async function submitShoppingCommand(entry) {
     if (definite) { try { localStorage.removeItem(key); } catch {} }
     if (shoppingScopeCurrent(scope)) {
       const msg=String(e?.message||"");
-      showToast(msg.includes("LEGACY_RECONCILE")?"過去の購入記録は整合性確認が必要です。取り消しできません":
+      showToast(msg.includes("LEGACY_RECONCILE")?"購入の証跡が確認できないため、取り消しできません。履歴は保持されます":
         msg.includes("RELEASE_DISABLED")?"買い物状態の更新は準備中です":
         definite?"操作できませんでした。一覧を確認してください":"結果が未確認です。操作を再確認してください",{sound:false});
     }
@@ -103,7 +103,9 @@ function canAttemptShoppingReopen(row) {
   return row?.status === "done" && row.shoppingMutation === "atomic-v1" &&
     typeof c?.opId === "string" && c.opId.length > 0 &&
     c.opId === row.shoppingRevision && typeof c.uid === "string" &&
-    c.uid.length > 0 && c.uid === row.completedBy;
+    c.uid.length > 0 && c.uid === row.completedBy &&
+    Number.isSafeInteger(c.points) && c.points >= 1 && c.points <= 4 &&
+    typeof c.week === "string" && /^\d{4}-W\d{2}$/.test(c.week);
 }
 async function reopenRequest(id,row=state.requests[id]) {
   if (!canAttemptShoppingReopen(row)) {
