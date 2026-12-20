@@ -159,13 +159,20 @@ function plan(family,uid,raw,at=Date.now()){
 }
 // Admin SDK transaction wrapper. All writes (including receipt) happen in one committed family node.
 // No network side effect is performed from the retried transaction callback.
-async function transact(ref,uid,raw,at=Date.now()){
-  const cmd=normalize(raw);
+async function withTransactionData(ref,run){
   // Keep the SDK subscription live through the transaction. A one-shot read can
   // unsubscribe before the callback runs, so the callback sees a cold null.
   let listener;
   try {
     await new Promise((resolve,reject)=>{listener=ref.on("value",resolve,reject);});
+    return await run();
+  } finally {
+    if(listener)ref.off("value",listener);
+  }
+}
+async function transact(ref,uid,raw,at=Date.now()){
+  const cmd=normalize(raw);
+  return withTransactionData(ref,async()=>{
     let outcome, problem;
     const result=await ref.transaction(family=>{
       outcome=undefined;problem=undefined;
@@ -175,9 +182,7 @@ async function transact(ref,uid,raw,at=Date.now()){
     if(problem)throw problem;
     if(!outcome||(!outcome.replay&&!result.committed))reject("aborted","CONTENTION_RETRY");
     return outcome;
-  } finally {
-    if(listener)ref.off("value",listener);
-  }
+  });
 }
 // The scheduler must re-check current status/age inside the same family transaction.
 function planArchive(family,cutoff){
@@ -200,12 +205,13 @@ function planArchive(family,cutoff){
   return changed?{next:f,moved}:undefined;
 }
 async function archiveFamily(ref,cutoff){
-  await ref.once("value");
-  let outcome;
-  const result=await ref.transaction(family=>{
-    outcome=planArchive(family,cutoff);
-    return outcome?.next;
-  },undefined,false);
-  return result.committed?outcome?.moved||0:0;
+  return withTransactionData(ref,async()=>{
+    let outcome;
+    const result=await ref.transaction(family=>{
+      outcome=planArchive(family,cutoff);
+      return outcome?.next;
+    },undefined,false);
+    return result.committed?outcome?.moved||0:0;
+  });
 }
 module.exports={CommandError,key,projection,normalize,plan,transact,weeklyKey,planArchive,archiveFamily};
