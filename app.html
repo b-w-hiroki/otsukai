@@ -16,7 +16,7 @@
   <meta name="apple-mobile-web-app-title" content="おつかい" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" />
-  <link rel="stylesheet" href="./styles.css" />
+  <link rel="stylesheet" href="./styles.css?v=168" />
 </head>
 <body>
   <!-- 横持ち検知（スマホの横持ちのみ対象）。manifest.json の orientation:portrait は
@@ -36,7 +36,7 @@
       <p>家族のお買い物を、頼む・引き受ける・買ったまで一緒に確認できるアプリです。</p>
       <ul>
         <li>家族の買い物リストをリアルタイムで共有</li>
-        <li>ストックや、よく買うものをまとめて管理</li>
+        <li>ストックをまとめて管理</li>
         <li>利用にはログインと家族グループへの参加が必要です</li>
       </ul>
       <div class="app-about-links">
@@ -231,7 +231,7 @@
   </div>
 
   <!-- Screen: Main app -->
-  <div id="screen-main" class="screen">
+  <div id="screen-main" class="screen" data-shopping-tab="requests">
     <div class="topbar">
       <div class="topbar-inner">
         <button id="btn-player-profile" class="topbar-player-btn" aria-label="プレイヤー情報">
@@ -240,8 +240,14 @@
             <div class="title" id="top-family-name"><span id="top-family-text">家族</span><span id="top-role-badge" class="role-badge" style="display:none;"></span></div>
           </div>
         </button>
-        <div class="grow"></div>
-        <!-- ミッションはコア機能ではないため下部ナビから外し、ここにサイドボタンとして置く -->
+        <nav class="shopping-head-nav" aria-label="画面切替">
+          <button type="button" data-tab="requests" class="active" aria-current="page">買い物<span id="badge-requests" class="nav-badge" style="display:none;">0</span></button>
+          <button type="button" data-tab="stock">ストック<span id="badge-stock" class="nav-badge" style="display:none;">0</span></button>
+          <button type="button" data-tab="settings">設定</button>
+        </nav>
+        <details id="shopping-more" class="shopping-more">
+          <summary aria-label="その他のメニュー">☰</summary>
+          <div class="shopping-more-panel">
         <button id="btn-missions-nav" class="topbar-icon-btn" data-tab="missions" aria-label="ミッション">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
             <path d="M7 4h10l1.5 4.5a5.5 5.5 0 01-11 0z"/>
@@ -249,35 +255,36 @@
             <path d="M19 4h1a2 2 0 012 2v.5a2 2 0 01-2 2h-2"/>
             <line x1="12" y1="16" x2="12" y2="20"/>
             <path d="M8 20h8"/>
-          </svg>
+          </svg>ミッション
           <span id="badge-missions" class="nav-badge" style="display:none;">0</span>
         </button>
-        <!-- 📣 お知らせ（news.html）。設定メニューの奥ではなく、🏆・？と並べて右上に置く。
-             news.js の先頭が未読なら赤丸（app-init.js の initNewsBadge。押すと既読） -->
         <a id="btn-news" class="topbar-icon-btn" href="./news.html" target="_blank" rel="noopener" aria-label="お知らせ">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
             <path d="M3 11v2a1 1 0 001 1h2l7 4V6L6 10H4a1 1 0 00-1 1z"/>
             <path d="M17 9a4 4 0 010 6"/>
             <path d="M6 14l1.5 5"/>
-          </svg>
+          </svg>お知らせ
           <span id="news-dot" class="news-dot" style="display:none;" aria-label="新しいお知らせがあります"></span>
         </a>
-        <button id="btn-howto" class="howto-btn" style="display:none;" aria-label="使い方">？</button>
+        <button id="btn-howto" class="howto-btn" style="display:none;" aria-label="使い方">？ 使い方</button>
+          </div>
+        </details>
       </div>
     </div>
 
-    <div class="app">
+    <div id="shopping-mode" class="shopping-mode" role="group" aria-label="買い物リストの表示範囲">
+      <button id="shopping-all" type="button" aria-pressed="true">家族のリスト</button>
+      <button id="shopping-own" type="button" aria-pressed="false" disabled>自分の担当だけ</button>
+    </div>
+    <div class="app" id="shopping-scroll">
       <!-- Tab: Requests -->
       <section id="tab-requests" class="tab active">
-        <div id="suggest-section"></div>
+        <div id="shopping-summary" class="shopping-summary" aria-live="polite">買い物リストの同期を確認中</div>
         <div id="list-open"></div>
-        <!-- 広告枠 (i-mobile「トップページ バナー」スポット)
-             initAdSlots() / injectImobileBanner() で SP/PC 別タグを端末判定して注入。
-             スポットIDの差し替えは app-init.js の initAdSlots() の引数で行う。 -->
-        <div id="ad-slot-requests" class="ad-slot">
-          <div class="ad-label">広告</div>
-          <div class="ad-content"></div>
-        </div>
+        <details id="shopping-refill">
+          <summary>補充の目安 <span id="shopping-refill-count"></span></summary>
+          <div id="suggest-section"></div>
+        </details>
       </section>
 
       <!-- Tab: Stock -->
@@ -289,7 +296,7 @@
           </button>
           <div class="settings-acc-body">
             <p class="muted" style="font-size:12px;margin:0 0 10px;">
-              買い忘れそうなものを、お買い物タブのいちばん上に先回りで出します。
+              買い忘れそうなものを、買い物リスト下の「補充の目安」に表示します。
             </p>
             <div class="row" style="gap:8px;">
               <span style="font-weight:700;font-size:13px;white-space:nowrap;">知らせる時期</span>
@@ -479,53 +486,10 @@
       </section>
     </div>
 
-    <nav class="bottom-nav">
-      <!-- アクティブなタブの位置に合わせてスライドする背景（タップでもスワイプでも動く）。
-           実際の位置は JS（positionNavIndicator, app-init.js）がボタンの実測位置から計算する。
-           お買い物（中央の丸ボタン）は対象外（missionsと同じ「対応ボタン無し」扱い）。 -->
-      <span class="bottom-nav-indicator" aria-hidden="true"></span>
-      <!-- ストック: パッケージ箱 -->
-      <button data-tab="stock">
-        <span class="nav-icon">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M21 16V8a2 2 0 00-1-1.73l-7-4a2 2 0 00-2 0l-7 4A2 2 0 003 8v8a2 2 0 001 1.73l7 4a2 2 0 002 0l7-4A2 2 0 0021 16z"/>
-            <polyline points="3.27 6.96 12 12.01 20.73 6.96"/>
-            <line x1="12" y1="22.08" x2="12" y2="12"/>
-          </svg>
-        </span>
-        <span class="nav-label">ストック</span>
-        <span id="badge-stock" class="nav-badge" style="display:none;">0</span>
-      </button>
-      <!-- お買い物: 中央の目立つ丸ボタン（旧＋の位置）。ショッピングバッグ -->
-      <button data-tab="requests" class="active bottom-nav-home">
-        <span class="nav-icon-raised">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M6 2L3 6v14a2 2 0 002 2h14a2 2 0 002-2V6l-3-4z"/>
-            <line x1="3" y1="6" x2="21" y2="6"/>
-            <path d="M16 10a4 4 0 01-8 0"/>
-          </svg>
-          <span id="badge-requests" class="nav-badge" style="display:none;">0</span>
-        </span>
-        <span class="nav-label">お買い物</span>
-      </button>
-      <!-- 設定: サンギア -->
-      <button data-tab="settings">
-        <span class="nav-icon">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
-            <circle cx="12" cy="12" r="3"/>
-            <path d="M12 2v3M12 19v3M4.22 4.22l2.12 2.12M17.66 17.66l2.12 2.12M2 12h3M19 12h3M4.22 19.78l2.12-2.12M17.66 6.34l2.12-2.12"/>
-          </svg>
-        </span>
-        <span class="nav-label">設定</span>
-      </button>
-    </nav>
-
     <!-- タブごとのフローティングボタン列（[data-tab] に一致するタブを表示中だけ出す。
          updateFloatWraps() 参照）。右下の＋（旧fab-add）を廃止し、代わりにここへ
          集約した。お買い物ページから開始。 -->
     <div id="shortcut-float-wrap" class="shortcut-float-wrap" data-tab="requests" style="display:none;">
-      <!-- 「よく買うもの」は下部タブを廃止し、ここから開くシート（#shortcut-sheet）に一本化した -->
-      <button id="btn-shortcut-toggle" class="shortcut-float-btn"><span style="font-size:17px;line-height:1;">⚡</span> よく買う</button>
       <!-- 履歴はこの列からは外した。プレイヤー情報シート（アバターをタップ）の
            「🛒買い物履歴」から開ける。空いた枠は追加ボタンにした -->
       <button id="btn-add-float" class="shortcut-float-btn add"><span style="font-size:17px;line-height:1;">＋</span> 追加</button>
@@ -539,6 +503,11 @@
       <button id="btn-mission-register" class="shortcut-float-btn add"><span style="font-size:17px;line-height:1;">＋</span> 新しいミッション</button>
     </div>
 
+    <!-- 買い物一覧のスクロール領域と分離した広告予約枠。広告SDKとスポットIDは従来のものを使う。 -->
+        <div id="ad-slot-requests" class="ad-slot">
+          <div class="ad-label">広告</div>
+          <div class="ad-content"></div>
+        </div>
     <!-- How-to modal -->
     <div id="howto-modal-backdrop" class="howto-modal-backdrop"></div>
     <div id="howto-modal" class="howto-modal" role="dialog" aria-label="使い方">
@@ -735,32 +704,6 @@
           <span>🔁 続けて追加する（閉じずに次を入力）</span>
         </label>
         <button id="btn-add-request" class="btn-block">追加する</button>
-      </div>
-    </div>
-
-    <!-- Shortcut sheet: 買い物ページのフローティングボタン（⚡よく買う）から開く、
-         「よく買うもの」の管理そのもの（下部タブを廃止し、ここに一本化した）。
-         追加・編集（削除・写真差し替え）・新規登録のすべてをここで行う。 -->
-    <div id="shortcut-sheet" class="sheet">
-      <div class="sheet-handle"></div>
-      <div class="sheet-content">
-        <div class="sheet-header">
-          <div class="sheet-title">⚡ よく買うもの</div>
-          <button id="btn-shortcut-sheet-close" class="sheet-close">✕</button>
-        </div>
-        <div class="seg-control" role="tablist" aria-label="表示形式の切り替え">
-          <button type="button" class="seg-btn shortcut-viewmode-btn" data-viewmode="card" role="tab">🖼️ カード</button>
-          <button type="button" class="seg-btn shortcut-viewmode-btn" data-viewmode="list" role="tab">☰ リスト</button>
-        </div>
-        <p class="muted" style="font-size:11px;margin:8px 0 10px;">「✏️ 編集」中は写真をタップすると差し替えられます。</p>
-        <div id="shortcut-sheet-chips" class="shortcut-chips"></div>
-        <div class="btn-stack" style="margin-top:10px;">
-          <button id="btn-shortcut-register" class="ghost btn-block">＋ 新しく登録する</button>
-          <button id="btn-shortcut-edit" class="section-toggle-btn" style="display:none;">✏️ 編集 <span class="toggle-chevron">▾</span></button>
-        </div>
-        <!-- 編集モード中、カードの写真をタップすると発火する共有のファイル入力
-             （カードごとに用意せず、どのカードを対象にするかはJS側の変数で覚える） -->
-        <input type="file" id="shortcut-photo-replace-input" accept="image/*" style="display:none;" />
       </div>
     </div>
 
@@ -1007,15 +950,15 @@
        読み込み順はこの並び順で保証される（後続ファイルは先行ファイルの関数・状態を参照できる）。 -->
   <!-- お知らせのデータ（news.html と共通）。依存なしなので app-*.js より前でよい -->
   <script src="./news.js"></script>
-  <script src="./app-core.js"></script>
-  <script src="./app-requests.js"></script>
-  <script src="./app-rewards.js"></script>
+  <script src="./app-core.js?v=168"></script>
+  <script src="./app-requests.js?v=168"></script>
+  <script src="./app-rewards.js?v=168"></script>
   <script src="./app-stock.js"></script>
   <script src="./app-mission-admin.js"></script>
-  <script src="./app-render.js"></script>
+  <script src="./app-render.js?v=168"></script>
   <script src="./app-notify.js"></script>
   <script src="./app-lowstock.js"></script>
   <script src="./app-history.js"></script>
-  <script src="./app-init.js"></script>
+  <script src="./app-init.js?v=168"></script>
 </body>
 </html>

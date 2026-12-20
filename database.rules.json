@@ -29,17 +29,64 @@
     "families": {
       "$familyId": {
         ".read": "auth != null && data.child('members/' + auth.uid).exists()",
-        ".write": "auth != null && ((!data.exists() && newData.child('meta/createdBy').val() === auth.uid && newData.child('members/' + auth.uid + '/role').val() === 'admin' && newData.child('members/' + auth.uid + '/memberRole').val() === 'parent') || (data.exists() && data.child('members/' + auth.uid + '/role').val() === 'admin'))",
+        ".write": "auth != null && !data.exists() && newData.child('meta/createdBy').val() === auth.uid && newData.child('members/' + auth.uid + '/role').val() === 'admin' && newData.child('members/' + auth.uid + '/memberRole').val() === 'parent' && !newData.child('requests').exists() && !newData.child('stats').exists() && !newData.child('stocks').exists() && !newData.child('shoppingOps').exists() && !newData.child('points').exists() && !newData.child('weekly').exists()",
         "members": {
           "$uid": {
-            ".write": "auth != null && (root.child('families/' + $familyId + '/members/' + auth.uid + '/memberRole').val() === 'parent' || ($uid === auth.uid && data.exists() && newData.exists() && newData.child('role').val() === data.child('role').val() && newData.child('memberRole').val() === data.child('memberRole').val()))",
+            ".write": "auth != null && data.exists() && ((root.child('families/' + $familyId + '/members/' + auth.uid + '/memberRole').val() === 'parent') || ($uid === auth.uid && newData.exists() && newData.child('role').val() === data.child('role').val() && newData.child('memberRole').val() === data.child('memberRole').val()))",
             "role": {
               ".validate": "newData.val() === data.val() || (!data.exists() && (($uid === auth.uid && !root.child('families/' + $familyId).exists() && newData.val() === 'admin') || newData.val() === 'member'))"
             }
           }
         },
         "requests": {
-          ".write": "auth != null && root.child('families/' + $familyId + '/members/' + auth.uid).exists()"
+          "$requestId": {
+            ".write": "auth != null && root.child('families/' + $familyId + '/members/' + auth.uid).exists() && !data.exists() && newData.exists() && newData.child('status').val() === 'open' && newData.child('requestedBy').val() === auth.uid && newData.child('requestedAt').isNumber() && newData.child('name').isString() && !newData.child('claimedBy').exists() && !newData.child('claimedAt').exists() && !newData.child('completedBy').exists() && !newData.child('completedAt').exists() && !newData.child('shoppingRevision').exists() && !newData.child('shoppingMutation').exists() && !newData.child('shoppingCompletion').exists()",
+            "name": {
+              ".write": "auth != null && root.child('families/' + $familyId + '/members/' + auth.uid).exists() && root.child('families/' + $familyId + '/requests/' + $requestId).exists() && root.child('families/' + $familyId + '/requests/' + $requestId + '/requestedBy').val() === auth.uid && root.child('families/' + $familyId + '/requests/' + $requestId + '/status').val() !== 'done'",
+              ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 60"
+            },
+            "diff": {
+              ".write": "auth != null && root.child('families/' + $familyId + '/members/' + auth.uid).exists() && root.child('families/' + $familyId + '/requests/' + $requestId).exists() && root.child('families/' + $familyId + '/requests/' + $requestId + '/requestedBy').val() === auth.uid && root.child('families/' + $familyId + '/requests/' + $requestId + '/status').val() !== 'done'"
+            },
+            "urgent": {
+              ".write": "auth != null && root.child('families/' + $familyId + '/members/' + auth.uid).exists() && root.child('families/' + $familyId + '/requests/' + $requestId).exists() && root.child('families/' + $familyId + '/requests/' + $requestId + '/requestedBy').val() === auth.uid && root.child('families/' + $familyId + '/requests/' + $requestId + '/status').val() !== 'done'"
+            },
+            "budget": {
+              ".write": "auth != null && root.child('families/' + $familyId + '/members/' + auth.uid).exists() && root.child('families/' + $familyId + '/requests/' + $requestId).exists() && root.child('families/' + $familyId + '/requests/' + $requestId + '/requestedBy').val() === auth.uid && root.child('families/' + $familyId + '/requests/' + $requestId + '/status').val() !== 'done'"
+            },
+            "brand": {
+              ".write": "auth != null && root.child('families/' + $familyId + '/members/' + auth.uid).exists() && root.child('families/' + $familyId + '/requests/' + $requestId).exists() && root.child('families/' + $familyId + '/requests/' + $requestId + '/requestedBy').val() === auth.uid && root.child('families/' + $familyId + '/requests/' + $requestId + '/status').val() !== 'done'"
+            },
+            "assignedTo": {
+              ".write": "auth != null && root.child('families/' + $familyId + '/members/' + auth.uid).exists() && root.child('families/' + $familyId + '/requests/' + $requestId).exists() && root.child('families/' + $familyId + '/requests/' + $requestId + '/requestedBy').val() === auth.uid && root.child('families/' + $familyId + '/requests/' + $requestId + '/status').val() !== 'done'"
+            },
+            "category": {
+              ".write": "auth != null && root.child('families/' + $familyId + '/members/' + auth.uid).exists() && root.child('families/' + $familyId + '/requests/' + $requestId).exists() && root.child('families/' + $familyId + '/requests/' + $requestId + '/requestedBy').val() === auth.uid && root.child('families/' + $familyId + '/requests/' + $requestId + '/status').val() !== 'done'"
+            },
+            "destination": {
+              ".write": "auth != null && root.child('families/' + $familyId + '/members/' + auth.uid).exists() && root.child('families/' + $familyId + '/requests/' + $requestId).exists() && root.child('families/' + $familyId + '/requests/' + $requestId + '/requestedBy').val() === auth.uid && root.child('families/' + $familyId + '/requests/' + $requestId + '/status').val() !== 'done'"
+            },
+            "photoUrl": {
+              ".write": "auth != null && root.child('families/' + $familyId + '/members/' + auth.uid).exists() && root.child('families/' + $familyId + '/requests/' + $requestId).exists() && root.child('families/' + $familyId + '/requests/' + $requestId + '/requestedBy').val() === auth.uid && root.child('families/' + $familyId + '/requests/' + $requestId + '/status').val() !== 'done'"
+            },
+            "memo": {
+              ".write": "auth != null && root.child('families/' + $familyId + '/members/' + auth.uid).exists() && root.child('families/' + $familyId + '/requests/' + $requestId).exists()"
+            },
+            "actualCost": {
+              ".write": "auth != null && root.child('families/' + $familyId + '/members/' + auth.uid).exists() && root.child('families/' + $familyId + '/requests/' + $requestId).exists()"
+            },
+            "actualCostBy": {
+              ".write": "auth != null && root.child('families/' + $familyId + '/members/' + auth.uid).exists() && root.child('families/' + $familyId + '/requests/' + $requestId).exists()"
+            },
+            "actualCostAt": {
+              ".write": "auth != null && root.child('families/' + $familyId + '/members/' + auth.uid).exists() && root.child('families/' + $familyId + '/requests/' + $requestId).exists()"
+            },
+            "reactions": {
+              "$uid": {
+                ".write": "auth != null && root.child('families/' + $familyId + '/members/' + auth.uid).exists() && root.child('families/' + $familyId + '/requests/' + $requestId).exists() && $uid === auth.uid"
+              }
+            }
+          }
         },
         "extraExpenses": {
           ".write": "auth != null && root.child('families/' + $familyId + '/members/' + auth.uid).exists()"
@@ -48,7 +95,16 @@
           ".write": "auth != null && root.child('families/' + $familyId + '/members/' + auth.uid).exists()"
         },
         "stats": {
-          ".write": "auth != null && root.child('families/' + $familyId + '/members/' + auth.uid).exists()"
+          ".write": "auth != null && root.child('families/' + $familyId + '/members/' + auth.uid + '/memberRole').val() === 'parent' && !newData.exists()",
+          "$uid": {
+            ".write": "auth != null && root.child('families/' + $familyId + '/members/' + auth.uid + '/memberRole').val() === 'parent' && !newData.exists()",
+            "requestedCount": {
+              ".write": "auth != null && root.child('families/' + $familyId + '/members/' + auth.uid).exists() && $uid === auth.uid && newData.isNumber() && newData.val() >= 0"
+            },
+            "lastActiveAt": {
+              ".write": "auth != null && root.child('families/' + $familyId + '/members/' + auth.uid).exists() && $uid === auth.uid && newData.isNumber() && newData.val() >= 0"
+            }
+          }
         },
         "shortcuts": {
           ".write": "auth != null && root.child('families/' + $familyId + '/members/' + auth.uid).exists()"
@@ -89,8 +145,15 @@
           "$logId": {
             ".write": "auth != null && !data.exists() && newData.exists() && newData.child('uid').val() === auth.uid && root.child('families/' + $familyId + '/members/' + auth.uid).exists()"
           }
+        },
+        "shoppingOps": {
+          ".write": false
         }
       }
+    },
+    "shoppingRelease": {
+      ".read": false,
+      ".write": false
     }
   }
 }

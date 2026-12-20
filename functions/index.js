@@ -14,6 +14,7 @@ const functions = require("firebase-functions/v1");
 const admin = require("firebase-admin");
 const nodemailer = require("nodemailer");
 const { crossedBudget, budgetNotification } = require("./budget-alert");
+const shopping = require("./shopping-command");
 
 admin.initializeApp();
 
@@ -361,34 +362,13 @@ exports.archiveOldRequests = functions
     let moved = 0;
 
     for (const [familyId, fam] of Object.entries(families)) {
-      if (!fam || !fam.requests) continue;
-      const updates = {};
-      for (const [rid, r] of Object.entries(fam.requests)) {
-        if (!r || r.status !== "done") continue;
-        if ((r.completedAt || 0) >= cutoff) continue;
-        updates[`families/${familyId}/archive/requests/${rid}`] = r;
-        updates[`families/${familyId}/requests/${rid}`] = null;
-        const comments = fam.comments && fam.comments[rid];
-        if (comments) {
-          updates[`families/${familyId}/archive/comments/${rid}`] = comments;
-          updates[`families/${familyId}/comments/${rid}`] = null;
-        }
-        moved++;
-      }
-      if (Object.keys(updates).length) {
-        try {
-          await db.ref().update(updates); // 家族単位でアトミックに移動
-        } catch (e) {
-          console.error("archive failed for", familyId, e);
-        }
-      }
-      // 古いウィークリーミッションの週データを掃除（今週を含め直近5週だけ残す）
-      if (fam.weekly) {
-        const keys = Object.keys(fam.weekly).sort().reverse();
-        for (const oldKey of keys.slice(5)) {
-          try { await db.ref(`families/${familyId}/weekly/${oldKey}`).remove(); }
-          catch (e) { console.error("weekly cleanup failed", familyId, oldKey, e); }
-        }
+      if (!fam || !fam.requests && !fam.weekly) continue;
+      try {
+        // Re-check current state: do not archive a row that a buyer reopened
+        // after the scheduler's initial scan.
+        moved += await require("./shopping-command").archiveFamily(db.ref("families/" + familyId), cutoff);
+      } catch (e) {
+        console.error("archive failed for", familyId, e);
       }
     }
     console.log(`archived ${moved} requests (older than ${ARCHIVE_AFTER_DAYS} days)`);
@@ -514,6 +494,9 @@ exports.awardPoints = functions
     const before = change.before.val() || {};
     const after = change.after.val() || {};
     if (before.status === after.status) return null;
+    // Atomic callable already includes points and weekly in its committed transaction.
+    // Legacy writes do not change this protected revision.
+    if (after.shoppingMutation === "atomic-v1" && after.shoppingRevision && before.shoppingRevision !== after.shoppingRevision) return null;
     const { familyId } = context.params;
     const db = admin.database();
     try {
@@ -901,3 +884,10 @@ exports.redeemFamilyInvite = functions.region(REGION).runWith(RUNTIME_OPTS)
       throw e;
     }
   });
+
+// Deploy only after changed awardPoints is active; keep the gate off until
+// hardened database rules and the prior-client cutover have been verified.
+const { makeShoppingHandler } = require("./shopping-callable");
+exports.shoppingCommand = functions.region(REGION).runWith(RUNTIME_OPTS).https.onCall(
+  makeShoppingHandler({functions,admin,sendToFamily})
+);

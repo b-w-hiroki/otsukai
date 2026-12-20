@@ -2007,3 +2007,136 @@ button.fold-toggle {
   .bottom-nav { left: 50%; right: auto; width: 680px; transform: translateX(-50%); }
   .shortcut-float-wrap { max-width: 680px; }
 }
+
+/* 買い物中心の画面: ヘッダー、追加、広告を通常の flex flow で分離し、
+   内容ペインだけをスクロールさせる。他のログイン・設定前画面には作用しない。 */
+body.shopping-main {
+  height: 100vh;
+  height: 100dvh;
+  min-height: 0;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+#screen-main.active {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+}
+#screen-main .topbar {
+  position: relative;
+  flex: 0 0 auto;
+  top: auto;
+  padding: calc(5px + env(safe-area-inset-top, 0px)) max(8px, env(safe-area-inset-right)) 5px max(8px, env(safe-area-inset-left));
+  background: var(--surface);
+  z-index: 30;
+}
+#screen-main .topbar-inner { gap: 5px; }
+#screen-main .topbar-player-btn { flex: 1 1 auto; min-width: 44px; min-height: 44px; padding: 3px 5px; gap: 5px; border-radius: 10px; box-shadow: none; }
+#screen-main .topbar-player-info, #screen-main #top-family-name { min-width: 0; overflow: hidden; }
+#screen-main #top-family-text { text-overflow: ellipsis; overflow: hidden; white-space: nowrap; font-size: 13px; }
+#screen-main .topbar-player-btn .avatar { width: 28px; height: 28px; font-size: 14px; }
+#screen-main .role-badge { font-size: 13px; padding: 3px 5px; }
+.shopping-head-nav { display: flex; flex: none; gap: 3px; }
+.shopping-head-nav button, .shopping-more summary {
+  min-height: 44px; min-width: 44px; padding: 4px 6px;
+  position: relative; display: flex; align-items: center; justify-content: center;
+  background: var(--surface); color: var(--ink-2);
+  border: 1px solid var(--border); border-radius: var(--r-xs);
+  font-size: 12px; font-weight: 750; white-space: nowrap; box-shadow: none; cursor: pointer;
+}
+.shopping-head-nav button.active { color: var(--pri); background: var(--pri-soft); border-color: var(--pri); }
+.shopping-head-nav button:hover:not(:disabled), .shopping-more summary:hover {
+  transform: none; box-shadow: none; background: var(--surface-2); color: var(--ink);
+}
+.shopping-head-nav button.active:hover:not(:disabled) { background: var(--pri-soft); color: var(--pri); }
+.shopping-head-nav .nav-badge { right: -3px; top: -4px; }
+.shopping-more { flex: none; position: relative; }
+.shopping-more summary { list-style: none; font-size: 20px; padding: 0; }
+.shopping-more summary::-webkit-details-marker { display: none; }
+.shopping-more:has(#news-dot:not([style*="display: none"]):not([style*="display:none"])) summary::after,
+.shopping-more:has(#badge-missions:not([style*="display: none"]):not([style*="display:none"])) summary::after {
+  content: ""; position: absolute; top: 3px; right: 3px; width: 8px; height: 8px;
+  border-radius: 50%; background: var(--c-urgent);
+}
+.shopping-more-panel {
+  position: absolute; right: 0; top: calc(100% + 4px); z-index: 32; min-width: 158px;
+  padding: 6px; background: var(--surface); border: 1px solid var(--border);
+  border-radius: var(--r-sm); box-shadow: var(--shadow-float);
+}
+.shopping-more-panel :is(button,a) {
+  display: flex; align-items: center; justify-content: flex-start; gap: 8px;
+  width: 100%; height: auto; min-height: 44px; padding: 8px; color: var(--ink);
+  background: var(--surface); font-size: 13px; border: 0; text-decoration: none; border-radius: 7px; box-shadow: none;
+}
+.shopping-more-panel :is(button,a):hover:not(:disabled) { background: var(--surface-2); color: var(--ink); box-shadow: none; transform: none; }
+.shopping-more-panel svg { width: 19px; flex: none; }
+.shopping-more-panel #btn-howto:not([style*="display:none"]):not([style*="display: none"]) { display: flex; }
+.shopping-more-panel #btn-missions-nav.active { color: var(--pri); background: var(--pri-soft); }
+.shopping-mode { display: none; flex: 0 0 auto; gap: 3px; padding: 5px 10px; background: var(--surface); border-bottom: 1px solid var(--border); width: 100%; max-width: 680px; margin: 0 auto; }
+#screen-main[data-shopping-tab="requests"] .shopping-mode { display: flex; }
+.shopping-mode button {
+  flex: 1 1 0; min-width: 0; min-height: 44px; padding: 5px 6px; border: 1px solid var(--border);
+  background: var(--surface); color: var(--ink); border-radius: 9px; font-size: 13px; box-shadow: none;
+}
+.shopping-mode button[aria-pressed="true"], .shopping-mode button[aria-pressed="true"]:hover:not(:disabled) { background: var(--pri-vivid); color: #fff; border-color: var(--pri-vivid); }
+.shopping-mode button:hover:not(:disabled) { background: var(--surface-2); color: var(--ink); transform: none; box-shadow: none; }
+.shopping-mode button:disabled { opacity: .55; }
+#screen-main #shopping-scroll {
+  flex: 1 1 auto; min-height: 0; width: 100%; max-width: 680px; overflow-y: auto; overflow-x: hidden;
+  overscroll-behavior-y: contain; padding: 8px 10px 14px; margin: 0 auto; scroll-padding: 8px 0 14px; touch-action: pan-y;
+}
+.shopping-summary {
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: 5px 10px;
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-sm);
+  color: var(--ink); padding: 8px 12px; margin-bottom: 6px; font-weight: 650; font-size: 13px;
+}
+.shopping-summary small { color: var(--ink-2); font-size: 12px; }
+.shopping-summary span { overflow-wrap: anywhere; }
+#tab-requests .check-list { box-shadow: none; border-radius: 12px; }
+#tab-requests .req-group { margin-bottom: 10px; }
+#tab-requests .req-group-hdr { min-height: 44px; }
+#tab-requests .req-group-hdr h2 { font-size: 15px; color: var(--ink); }
+#tab-requests .check-section-hdr { letter-spacing: 0; padding: 6px 12px; background: var(--surface-2); }
+#tab-requests .check-row { gap: 8px; padding: 7px 10px; }
+#tab-requests .check-circle { width: 44px; height: 44px; box-shadow: none; flex-shrink: 0; }
+#tab-requests .check-name { font-size: 16px; line-height: 1.35; overflow-wrap: anywhere; }
+#tab-requests .check-done-btn { min-height: 44px; min-width: 44px; box-shadow: none; }
+#shopping-refill { margin-top: 10px; border-top: 1px solid var(--border); color: var(--ink-2); }
+#shopping-refill summary { min-height: 44px; padding: 10px 3px; font-size: 14px; font-weight: 700; cursor: pointer; }
+#shopping-refill-count { color: var(--muted); font-size: 12px; margin-left: 8px; }
+#shopping-refill .lowstock-hdr { display: none; }
+#screen-main.shopping-own-only #shopping-refill { display: none; }
+#screen-main .shortcut-float-wrap {
+  position: static; inset: auto; transform: none; flex: 0 0 auto; width: 100%; max-width: 680px;
+  margin: 0 auto; padding: 5px 10px; border-top: 1px solid var(--border); background: var(--surface);
+}
+#screen-main .shortcut-float-wrap .shortcut-float-btn {
+  width: 100%; min-height: 44px; border-radius: 9px; padding: 7px 12px; background: var(--pri-vivid);
+  border: 1px solid var(--pri-vivid); box-shadow: none; transform: none;
+}
+#screen-main .shortcut-float-wrap .shortcut-float-btn:hover:not(:disabled) { background: var(--pri-vivid); box-shadow: none; transform: none; }
+#screen-main:not([data-shopping-tab="requests"]) { padding-bottom: env(safe-area-inset-bottom, 0px); }
+/* 未配信/ブロック時でも同じ予約高さ。50px級のSPバナーと90px級のPCバナーを想定。
+   大きな実広告は切り取らない（実配信サイズの確認はリリース前の必須条件）。 */
+#screen-main #ad-slot-requests {
+  display: none; flex: 0 0 auto; width: 100%; max-width: 680px;
+  min-height: calc(76px + env(safe-area-inset-bottom, 0px)); margin: 0 auto;
+  background: var(--surface-2); border-top: 1px solid var(--border);
+  padding: 4px 0 calc(4px + env(safe-area-inset-bottom, 0px));
+}
+#screen-main[data-shopping-tab="requests"] #ad-slot-requests { display: flex; flex-direction: column; justify-content: flex-start; }
+#screen-main #ad-slot-requests .ad-label { line-height: 14px; margin: 0 0 3px; visibility: hidden; }
+#screen-main #ad-slot-requests.has-ad .ad-label { visibility: visible; }
+#screen-main #ad-slot-requests .ad-content { min-height: 50px; }
+@media (min-width: 768px) {
+  #screen-main #ad-slot-requests { min-height: calc(116px + env(safe-area-inset-bottom, 0px)); max-width: 728px; }
+  #screen-main #ad-slot-requests .ad-content { min-height: 90px; }
+}
+@media(max-width:350px) {
+  #screen-main .topbar { padding-left: 5px; padding-right: 5px; }
+  #screen-main .topbar-inner { gap: 4px; }
+  #screen-main .role-badge { display: none !important; }
+  .shopping-head-nav button { padding: 4px; font-size: 11px; }
+}
