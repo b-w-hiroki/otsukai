@@ -97,7 +97,19 @@ async function recheckShoppingCommands() {
 async function completeRequest(id,row=state.requests[id],allowOther=false) {
   return runShoppingCommand("complete",id,row,allowOther);
 }
+// Only recognize local candidates; the server must still validate the original receipt.
+function canAttemptShoppingReopen(row) {
+  const c = row?.shoppingCompletion;
+  return row?.status === "done" && row.shoppingMutation === "atomic-v1" &&
+    typeof c?.opId === "string" && c.opId.length > 0 &&
+    c.opId === row.shoppingRevision && typeof c.uid === "string" &&
+    c.uid.length > 0 && c.uid === row.completedBy;
+}
 async function reopenRequest(id,row=state.requests[id]) {
+  if (!canAttemptShoppingReopen(row)) {
+    showToast("取り消しに必要な購入記録がありません",{sound:false});
+    return false;
+  }
   return runShoppingCommand("reopen",id,row);
 }
 async function deleteRequest(id,row=state.requests[id]) {

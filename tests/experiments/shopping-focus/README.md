@@ -48,3 +48,13 @@ npx firebase emulators:exec --project demo-otsukai-release-check --config fireba
 5. 障害時はゲートをfalseにして状態変更を停止、データを監査。ルールを旧版に単純復元しない。
 
 本ドラフト作成時点では、本番FunctionsやDBルールは未変更。公開やmergeは禁止。
+
+## 購入履歴の取消 QA（ローカル検証）
+旧記録と現行購入を同じ履歴で比較する。旧記録には理由を表示し、取消ボタンを出さない。現行の行に印があっても、元の取引記録をサーバーが照合する。取引記録がなければ購入履歴を変更しない。
+
+```bash
+cp history-undo-test.mjs qa/tests/regression/
+node qa/tests/regression/history-undo-test.mjs
+```
+
+320/390px の既存ブラウザハーネスとローカルスタブによる試験。Functions Emulator・物理端末の結果ではない。「よく買う」廃止済みの入口が出ず、保存データは保持されることを別途検査する。既存の回帰試験はこの差分では削除・無効化しない。

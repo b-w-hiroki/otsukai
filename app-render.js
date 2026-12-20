@@ -101,10 +101,11 @@ function compactCard(r, i = 0) {
   }
 
   const canEdit = r.requestedBy === state.uid && !isDone;
+  const canAttemptReopen = isDone && canAttemptShoppingReopen(r);
 
   let actHtml = "";
   if (isDone) {
-    actHtml = `<button class="ghost rc-btn" data-act="reopen" data-id="${r.id}" aria-label="買い物リストに戻す">↩️</button>`;
+    if (canAttemptReopen) actHtml = `<button class="ghost rc-btn" data-act="reopen" data-id="${r.id}" aria-label="買い物リストに戻す">↩️</button>`;
     if (r.requestedBy === state.uid) {
       actHtml += `<button class="danger rc-btn" data-act="delete" data-id="${r.id}" aria-label="削除">×</button>`;
     }
@@ -126,6 +127,7 @@ function compactCard(r, i = 0) {
 
   // Extra info hints: budget / brand / memo / assignee
   const hintParts = [];
+  if (isDone && !canAttemptReopen) hintParts.push("取り消しに必要な購入記録がありません");
   if (r.category && CATEGORY[r.category]) hintParts.push(`${CATEGORY[r.category].emoji} ${CATEGORY[r.category].label}`);
   if (destinationName(r)) hintParts.push(`🏬 ${escapeHtml(destinationName(r))}`);
   if (r.budget > 0) hintParts.push(`💰 ${Number(r.budget).toLocaleString()}円以下`);
