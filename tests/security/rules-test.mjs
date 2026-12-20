@@ -11,7 +11,8 @@ const db = uid => env.authenticatedContext(uid).database();
 async function seed() {
   await env.clearDatabase();
   await env.withSecurityRulesDisabled(async context => {
-    await context.database().ref(`families/${family}`).set({
+    const seedDb = context.database();
+    await seedDb.ref(`families/${family}`).set({
       meta: { createdBy: "parent", inviteCode: "LEGACY" },
       members: {
         parent: { role: "admin", memberRole: "parent", name: "Parent" },
@@ -21,7 +22,7 @@ async function seed() {
       requests: { one: { name: "Synthetic item",status:"open",requestedBy:"child",requestedAt:1 } },
       stats: { child:{requestedCount:1, claimedCount:0, completedCount:0} }, stocks: { one:{name:"Synthetic item",level:"out"} }
     });
-    await context.database().ref("invites/LEGACY").set(family);
+    await seedDb.ref("invites/LEGACY").set(family);
   });
 }
 async function run() {
