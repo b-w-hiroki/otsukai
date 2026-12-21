@@ -46,7 +46,7 @@ function serve(){server=http.createServer((req,res)=>{
  try{
   if(req.headers.host!=="127.0.0.1:4183") {res.writeHead(403);return res.end();}
   const p=new URL(req.url,web).pathname;
-  
+
   let data;
   if(p==="/firebase-config.js")data='if(location.origin!=="'+web+'")throw Error("QA only"); self.FIREBASE_CONFIG={apiKey:"demo-otsukai-release-check-key",appId:"demo-otsukai-release-check-app",projectId:"'+project+'",authDomain:"127.0.0.1",databaseURL:"'+dbHost+'/?ns='+ns+'"};self.FIREBASE_VAPID_KEY="";';
   else if(p.startsWith("/sdk/")){
