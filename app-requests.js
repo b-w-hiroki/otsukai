@@ -437,10 +437,341 @@ function parseBulkImportText(text) {
   return items;
 }
 
+// ===== 家族限定レシピから生成 =====
+// レシピ実データは families/{familyId}/recipes（家族メンバーだけ読み書き）に置き、
+// 公開リポジトリには汎用の生成コードだけを持つ。材料は構造化データで、
+// {key, name, qty(数値|[下限,上限]|null), unit, note, pantry, optional,
+//  optionalGroup, variantGroup, variant, variantLabel, fixedQty, mergeName}。
+// 将来 Muse のような家族メンバー用アカウントが同じデータを読み、
+// チャット指示で requests へ一括追加できる形（source/batchId/batchNotify）を保つ。
+let bulkMode = "paste";      // "paste" | "recipe"
+let recipeSelections = {};   // recipeId -> {on, servings, variants:{}, groups:{}}
+
+function recipeEntries() {
+  return Object.entries(state.recipes || {})
+    .filter(([, r]) => r && r.title && Array.isArray(r.ingredients))
+    .sort((a, b) => String(a[1].title).localeCompare(String(b[1].title), "ja"));
+}
+function recipeVariantGroups(recipe) {
+  const groups = new Map();
+  for (const ing of recipe.ingredients || []) {
+    if (!ing.variantGroup || !ing.variant) continue;
+    if (!groups.has(ing.variantGroup)) groups.set(ing.variantGroup, new Map());
+    const options = groups.get(ing.variantGroup);
+    if (!options.has(ing.variant)) options.set(ing.variant, ing.variantLabel || ing.variant);
+  }
+  return groups;
+}
+function recipeOptionalGroups(recipe) {
+  return [...new Set((recipe.ingredients || []).map((i) => i.optionalGroup).filter(Boolean))];
+}
+function ensureRecipeSelection(id, recipe) {
+  if (!recipeSelections[id]) {
+    const variants = {};
+    for (const [group, options] of recipeVariantGroups(recipe)) {
+      variants[group] = recipe.defaultVariant && options.has(recipe.defaultVariant)
+        ? recipe.defaultVariant : [...options.keys()][0];
+    }
+    const groups = {};
+    for (const g of recipeOptionalGroups(recipe)) groups[g] = true;
+    recipeSelections[id] = {
+      on: false,
+      servings: Number(recipe.baseServings) > 0 ? Number(recipe.baseServings) : 2,
+      variants, groups,
+    };
+  }
+  return recipeSelections[id];
+}
+
+// 単位換算: 大さじ→小さじ×3。小麦粉の大さじは gramsPerTbsp（既定9g）でgへ寄せる。
+function canonicalRecipeQty(ing, qty) {
+  if (qty === null || qty === undefined) return { qty: null, unit: null };
+  if (ing.unit === "tbsp" && (ing.key === "flour" || ing.gramsPerTbsp)) {
+    return { qty: qty * (Number(ing.gramsPerTbsp) || 9), unit: "g" };
+  }
+  if (ing.unit === "tbsp") return { qty: qty * 3, unit: "tsp" };
+  return { qty, unit: ing.unit || null };
+}
+function scaleRecipeQty(ing, factor) {
+  if (ing.qty === null || ing.qty === undefined) return null;
+  if (ing.fixedQty) return ing.qty; // 煮汁の水量など、人数で単純比例させない分量
+  if (Array.isArray(ing.qty)) return ing.qty.map((v) => v * factor);
+  return ing.qty * factor;
+}
+function roundRecipeQty(v, unit) {
+  if (unit === "g" || unit === "ml") {
+    if (v % 25 === 0) return v; // 375ml のような元の分量は丸めない
+    return v >= 100 ? Math.round(v / 10) * 10 : Math.max(5, Math.round(v / 5) * 5);
+  }
+  if (unit === "tsp") return Math.round(v * 4) / 4;
+  return Math.round(v * 2) / 2; // 個・本・片・枚などは0.5刻み
+}
+const RECIPE_FRACTIONS = { 0: "", 0.25: "¼", 0.5: "½", 0.75: "¾" };
+function fmtRecipeNumber(v) {
+  const whole = Math.floor(v);
+  const frac = Math.round((v - whole) * 100) / 100;
+  if (RECIPE_FRACTIONS[frac] !== undefined && frac !== 0) {
+    return (whole ? whole : "") + RECIPE_FRACTIONS[frac];
+  }
+  return String(Math.round(v * 10) / 10);
+}
+function fmtRecipeQty(qty, unit) {
+  if (qty === null || qty === undefined) return "";
+  const vals = Array.isArray(qty) ? qty : [qty];
+  const rounded = vals.map((v) => roundRecipeQty(v, unit));
+  if (unit === "tsp") {
+    if (rounded.length === 1 && rounded[0] >= 3) {
+      return "大さじ" + fmtRecipeNumber(Math.round(rounded[0] / 3 * 2) / 2);
+    }
+    return "小さじ" + rounded.map(fmtRecipeNumber).join("〜");
+  }
+  const body = rounded.map(fmtRecipeNumber).join("〜");
+  let hint = "";
+  if (["個", "本", "片", "枚", "丁", "玉", "束", "株", "袋", "缶", "箱"].includes(unit)
+      && rounded.some((v) => v % 1 !== 0)) {
+    hint = "（買うなら" + Math.ceil(Math.max(...rounded)) + unit + "）";
+  }
+  return body + (unit || "") + hint;
+}
+
+// 選択中レシピから bulk プレビュー用アイテムを生成する。
+// 常備品・ストックたっぷり・既にリストにある品は初期未選択。
+function buildRecipeBulkItems() {
+  const merged = new Map();
+  for (const [id, recipe] of recipeEntries()) {
+    const sel = ensureRecipeSelection(id, recipe);
+    if (!sel.on) continue;
+    const base = Number(recipe.baseServings) > 0 ? Number(recipe.baseServings) : sel.servings;
+    const factor = sel.servings / base;
+    const variantLabels = [];
+    for (const [group, options] of recipeVariantGroups(recipe)) {
+      const label = options.get(sel.variants[group]);
+      if (label) variantLabels.push(label);
+    }
+    const srcText = recipe.title + " " + sel.servings + "人分"
+      + (variantLabels.length ? "・" + variantLabels.join("・") : "");
+    for (const ing of recipe.ingredients) {
+      if (ing.variantGroup && sel.variants[ing.variantGroup] !== ing.variant) continue;
+      if (ing.optionalGroup && sel.groups[ing.optionalGroup] === false) continue;
+      const scaled = scaleRecipeQty(ing, factor);
+      const canon = Array.isArray(scaled)
+        ? { qty: scaled.map((v) => canonicalRecipeQty(ing, v).qty),
+            unit: canonicalRecipeQty(ing, scaled[0]).unit }
+        : canonicalRecipeQty(ing, scaled);
+      const key = ing.key || normalizeBulkName(ing.name);
+      const displayName = ing.mergeName || ing.name;
+      // 「適量・少々」だけの材料は、同名の分量あり項目へ注記として寄せる
+      let mapKey = key + "|" + (canon.unit || "none");
+      if (canon.qty === null) {
+        const existing = [...merged.keys()].find((k) => k.startsWith(key + "|"));
+        if (existing) mapKey = existing;
+      }
+      if (!merged.has(mapKey)) {
+        merged.set(mapKey, {
+          key, name: displayName, qty: canon.qty, unit: canon.unit,
+          notes: [], sources: [], pantryOnly: true, optional: !!ing.optional,
+        });
+      }
+      const item = merged.get(mapKey);
+      if (item.qty !== null && canon.qty !== null && item.sources.length > 0) {
+        const a = Array.isArray(item.qty) ? item.qty : [item.qty, item.qty];
+        const b = Array.isArray(canon.qty) ? canon.qty : [canon.qty, canon.qty];
+        item.qty = (Array.isArray(item.qty) || Array.isArray(canon.qty))
+          ? [a[0] + b[0], a[1] + b[1]] : item.qty + canon.qty;
+      }
+      if (ing.note && !item.notes.includes(ing.note)) item.notes.push(ing.note);
+      if (!item.sources.includes(srcText)) item.sources.push(srcText);
+      if (!ing.pantry) item.pantryOnly = false;
+      if (!ing.optional) item.optional = false;
+    }
+  }
+  const stockByName = new Map();
+  for (const s of Object.values(state.stocks || {})) {
+    if (s && s.name) stockByName.set(normalizeBulkName(s.name), s.level);
+  }
+  const existingNames = new Map();
+  for (const r of Object.values(state.requests || {})) {
+    if (r && (r.status === "open" || r.status === "claimed")) {
+      existingNames.set(normalizeBulkName(r.name), r.status);
+    }
+  }
+  return [...merged.values()].map((item) => {
+    const qtyText = [fmtRecipeQty(item.qty, item.unit), ...item.notes]
+      .filter(Boolean).join("・") || "適量";
+    const badges = [];
+    let selected = true;
+    if (item.pantryOnly) { badges.push("在庫確認"); selected = false; }
+    const stockLevel = stockByName.get(normalizeBulkName(item.name));
+    if (stockLevel === "ok") { badges.push("ストックたっぷり"); selected = false; }
+    else if (stockLevel === "low") badges.push("ストック残り少ない");
+    else if (stockLevel === "out") badges.push("ストック切れてる");
+    const existing = existingNames.get(normalizeBulkName(item.name));
+    if (existing) {
+      badges.push(existing === "claimed" ? "既にリストにある（買いに行く）" : "既にリストにある");
+      selected = false;
+    }
+    if (item.optional) badges.push("任意");
+    return {
+      name: item.name.slice(0, 60),
+      memo: [qtyText, item.sources.join("／")].filter(Boolean).join("｜").slice(0, 200),
+      badges, selected, source: "recipe",
+    };
+  });
+}
+
+function renderRecipeList() {
+  const wrap = $("recipe-list");
+  if (!wrap) return;
+  const entries = recipeEntries();
+  if (!entries.length) {
+    wrap.innerHTML = '<p class="muted" style="font-size:13px;">まだレシピがありません。下の「レシピを取り込む（JSON）」から登録できます。</p>';
+    return;
+  }
+  wrap.innerHTML = entries.map(([id, recipe]) => {
+    const sel = ensureRecipeSelection(id, recipe);
+    const variantControls = [...recipeVariantGroups(recipe).entries()].map(([group, options]) => `
+      <label class="recipe-control">${[...options.entries()].map(([value, label]) => `
+        <span><input type="radio" name="recipe-variant-${escapeHtml(id)}-${escapeHtml(group)}"
+          data-recipe-variant="${escapeHtml(id)}:${escapeHtml(group)}" value="${escapeHtml(value)}"
+          ${sel.variants[group] === value ? "checked" : ""} /> ${escapeHtml(label)}</span>`).join("")}
+      </label>`).join("");
+    const groupControls = recipeOptionalGroups(recipe).map((g) => `
+      <label class="recipe-control">
+        <input type="checkbox" data-recipe-group="${escapeHtml(id)}:${encodeURIComponent(g)}"
+          ${sel.groups[g] !== false ? "checked" : ""} /> ${escapeHtml(g)}も含める
+      </label>`).join("");
+    return `<section class="recipe-card">
+      <div class="recipe-head">
+        <label class="recipe-title">
+          <input type="checkbox" data-recipe-on="${escapeHtml(id)}" ${sel.on ? "checked" : ""} />
+          ${escapeHtml(recipe.title)}
+        </label>
+        <span class="recipe-base">${escapeHtml(recipe.baseLabel || (recipe.baseServings + "人分"))}</span>
+        <button type="button" class="ghost tiny-btn" data-recipe-delete="${escapeHtml(id)}">削除</button>
+      </div>
+      ${sel.on ? `<div class="recipe-controls">
+        <span class="recipe-stepper">
+          <button type="button" class="ghost" data-recipe-step="${escapeHtml(id)}:-0.5" aria-label="人数を減らす">−</button>
+          <output>${sel.servings}人分</output>
+          <button type="button" class="ghost" data-recipe-step="${escapeHtml(id)}:0.5" aria-label="人数を増やす">＋</button>
+        </span>
+        ${variantControls}${groupControls}
+      </div>` : ""}
+    </section>`;
+  }).join("");
+}
+function regenerateBulkFromRecipes() {
+  bulkItems = buildRecipeBulkItems();
+  renderBulkPreview();
+}
+function setBulkMode(mode) {
+  bulkMode = mode === "recipe" ? "recipe" : "paste";
+  document.querySelectorAll(".bulk-mode-btn").forEach((btn) =>
+    btn.classList.toggle("active", btn.dataset.bulkMode === bulkMode));
+  $("bulk-paste-section").style.display = bulkMode === "paste" ? "" : "none";
+  $("bulk-recipe-section").style.display = bulkMode === "recipe" ? "" : "none";
+  if (bulkMode === "recipe") {
+    renderRecipeList();
+    regenerateBulkFromRecipes();
+  } else {
+    bulkItems = parseBulkImportText($("bulk-text").value);
+    renderBulkPreview();
+  }
+}
+
+// 取り込みJSONの検証・サニタイズ。想定外のフィールドは落とし、
+// 家庭データがそのまま保存されても表示・生成が壊れない形にそろえる。
+function sanitizeRecipe(raw, index) {
+  const where = (index + 1) + "件目";
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    throw new Error(where + ": レシピはオブジェクトで指定してください");
+  }
+  const title = String(raw.title || "").trim().slice(0, 80);
+  if (!title) throw new Error(where + ": title がありません");
+  const baseServings = Number(raw.baseServings);
+  if (!(baseServings >= 0.5 && baseServings <= 50)) {
+    throw new Error(where + ": baseServings は0.5〜50で指定してください");
+  }
+  if (!Array.isArray(raw.ingredients) || !raw.ingredients.length || raw.ingredients.length > 100) {
+    throw new Error(where + ": ingredients は1〜100件で指定してください");
+  }
+  const ingredients = raw.ingredients.map((ing, i) => {
+    if (!ing || typeof ing !== "object") throw new Error(where + " 材料" + (i + 1) + ": 形式が違います");
+    const name = String(ing.name || "").trim().slice(0, 60);
+    if (!name) throw new Error(where + " 材料" + (i + 1) + ": name がありません");
+    let qty = null;
+    if (Array.isArray(ing.qty)) {
+      if (ing.qty.length !== 2 || ing.qty.some((v) => !(Number(v) >= 0))) {
+        throw new Error(where + " 材料" + (i + 1) + ": qty の範囲が違います");
+      }
+      qty = ing.qty.map(Number);
+    } else if (ing.qty !== null && ing.qty !== undefined) {
+      if (!(Number(ing.qty) >= 0)) throw new Error(where + " 材料" + (i + 1) + ": qty が違います");
+      qty = Number(ing.qty);
+    }
+    const clean = {
+      key: String(ing.key || normalizeBulkName(name)).trim().slice(0, 60),
+      name, qty,
+      unit: ing.unit ? String(ing.unit).trim().slice(0, 10) : null,
+    };
+    if (ing.note) clean.note = String(ing.note).trim().slice(0, 100);
+    if (ing.pantry) clean.pantry = true;
+    if (ing.optional) clean.optional = true;
+    if (ing.optionalGroup) clean.optionalGroup = String(ing.optionalGroup).trim().slice(0, 40);
+    if (ing.variantGroup && ing.variant) {
+      clean.variantGroup = String(ing.variantGroup).trim().slice(0, 40);
+      clean.variant = String(ing.variant).trim().slice(0, 40);
+      if (ing.variantLabel) clean.variantLabel = String(ing.variantLabel).trim().slice(0, 40);
+    }
+    if (ing.fixedQty) clean.fixedQty = true;
+    if (ing.mergeName) clean.mergeName = String(ing.mergeName).trim().slice(0, 60);
+    if (Number(ing.gramsPerTbsp) > 0) clean.gramsPerTbsp = Number(ing.gramsPerTbsp);
+    return clean;
+  });
+  const recipe = { title, baseServings, ingredients };
+  if (raw.baseLabel) recipe.baseLabel = String(raw.baseLabel).trim().slice(0, 60);
+  if (raw.sourceUrl) recipe.sourceUrl = String(raw.sourceUrl).trim().slice(0, 300);
+  if (raw.defaultVariant) recipe.defaultVariant = String(raw.defaultVariant).trim().slice(0, 40);
+  return recipe;
+}
+async function importRecipes() {
+  const text = $("recipe-import-text").value.trim();
+  if (!text) return showToast("レシピJSONを貼り付けてください");
+  let parsed;
+  try { parsed = JSON.parse(text); }
+  catch { return showToast("JSONとして読めませんでした"); }
+  const list = Array.isArray(parsed) ? parsed : [parsed];
+  if (!list.length || list.length > 20) return showToast("レシピは1〜20件で指定してください");
+  let recipes;
+  try { recipes = list.map((r, i) => sanitizeRecipe(r, i)); }
+  catch (e) { return showToast("取り込めません: " + e.message); }
+  const ts = now();
+  const updates = {};
+  for (const recipe of recipes) {
+    const id = familyRef().child("recipes").push().key;
+    updates["recipes/" + id] = { ...recipe, createdBy: state.uid, createdAt: ts, updatedAt: ts };
+  }
+  if (!(await dbOp(familyRef().update(updates), "レシピを取り込めませんでした"))) return;
+  $("recipe-import-text").value = "";
+  showToast(`レシピを${recipes.length}件取り込みました 🍳`);
+}
+async function deleteRecipe(id) {
+  const recipe = (state.recipes || {})[id];
+  if (!recipe) return;
+  if (!confirm(`「${recipe.title}」を削除しますか？`)) return;
+  if (!(await dbOp(familyRef().child("recipes/" + id).remove(), "レシピを削除できませんでした"))) return;
+  delete recipeSelections[id];
+  showToast("レシピを削除しました");
+}
+
 function renderBulkPreview() {
   const wrap = $("bulk-preview");
   if (!bulkItems.length) {
-    wrap.innerHTML = '<p class="muted" style="font-size:13px;">貼り付けると、ここに品目が並びます。追加する品だけにチェックが入ります。</p>';
+    wrap.innerHTML = '<p class="muted" style="font-size:13px;">'
+      + (bulkMode === "recipe"
+        ? "レシピを選ぶと、ここに材料が並びます。追加する品だけにチェックが入ります。"
+        : "貼り付けると、ここに品目が並びます。追加する品だけにチェックが入ります。")
+      + "</p>";
   } else {
     wrap.innerHTML = bulkItems.map((item, i) => `
       <div class="bulk-row">
@@ -467,11 +798,10 @@ function openBulkSheet() {
   document.querySelectorAll("#bulk-category .cat-chip").forEach((chip) => {
     chip.classList.toggle("selected", chip.dataset.cat === bulkCategory);
   });
-  bulkItems = parseBulkImportText($("bulk-text").value);
-  renderBulkPreview();
+  setBulkMode(bulkMode);
   $("bulk-sheet").classList.add("open");
   $("sheet-backdrop").classList.add("open");
-  setTimeout(() => $("bulk-text").focus(), 350);
+  if (bulkMode === "paste") setTimeout(() => $("bulk-text").focus(), 350);
 }
 function closeBulkSheet() {
   $("bulk-sheet").classList.remove("open");
@@ -489,7 +819,8 @@ async function addBulkRequests() {
     const ts = now();
     // 同じ貼り付けの二重追加を防ぐためのバッチ識別子。
     // 通知は先頭の1品だけに batchNotify を付け、品数分連発させない。
-    const batchId = "bulk-" + ts + "-" + Math.random().toString(36).slice(2, 8);
+    const batchId = (bulkMode === "recipe" ? "recipe-" : "bulk-")
+      + ts + "-" + Math.random().toString(36).slice(2, 8);
     const updates = {};
     selected.forEach((item, index) => {
       const id = familyRef().child("requests").push().key;
@@ -497,7 +828,7 @@ async function addBulkRequests() {
       const req = {
         name: item.name.trim().slice(0, 60), diff: "normal", urgent: false,
         status: "open", requestedBy: state.uid, requestedAt: ts,
-        category: bulkCategory, source: "bulk",
+        category: bulkCategory, source: item.source || "bulk",
       };
       if (memo) req.memo = memo;
       if (selected.length > 1) {
@@ -512,6 +843,7 @@ async function addBulkRequests() {
     $("bulk-text").value = "";
     $("bulk-common-memo").value = "";
     bulkItems = [];
+    for (const sel of Object.values(recipeSelections)) sel.on = false;
     closeBulkSheet();
     showToast(`${selected.length}品を追加しました 🛒`);
   } finally {

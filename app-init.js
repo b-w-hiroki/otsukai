@@ -528,6 +528,45 @@ function wireGlobalEvents() {
     }
   });
   $("btn-bulk-add").addEventListener("click", addBulkRequests);
+  // 家族限定レシピ: 貼り付け／レシピ切替、選択・人数・置換・任意グループ、
+  // JSON取り込みと削除。選択が変わるたびに材料を生成し直してプレビューへ流す。
+  document.querySelectorAll(".bulk-mode-btn").forEach((btn) =>
+    btn.addEventListener("click", () => setBulkMode(btn.dataset.bulkMode)));
+  $("recipe-list").addEventListener("change", (e) => {
+    const t = e.target;
+    if (t.dataset.recipeOn !== undefined) {
+      const recipe = (state.recipes || {})[t.dataset.recipeOn];
+      if (recipe) ensureRecipeSelection(t.dataset.recipeOn, recipe).on = t.checked;
+    } else if (t.dataset.recipeVariant !== undefined) {
+      const [id, group] = t.dataset.recipeVariant.split(":");
+      const recipe = (state.recipes || {})[id];
+      if (recipe) ensureRecipeSelection(id, recipe).variants[group] = t.value;
+    } else if (t.dataset.recipeGroup !== undefined) {
+      const sep = t.dataset.recipeGroup.indexOf(":");
+      const id = t.dataset.recipeGroup.slice(0, sep);
+      const group = decodeURIComponent(t.dataset.recipeGroup.slice(sep + 1));
+      const recipe = (state.recipes || {})[id];
+      if (recipe) ensureRecipeSelection(id, recipe).groups[group] = t.checked;
+    } else return;
+    renderRecipeList();
+    regenerateBulkFromRecipes();
+  });
+  $("recipe-list").addEventListener("click", (e) => {
+    const stepBtn = e.target.closest("[data-recipe-step]");
+    if (stepBtn) {
+      const [id, delta] = stepBtn.dataset.recipeStep.split(":");
+      const recipe = (state.recipes || {})[id];
+      if (!recipe) return;
+      const sel = ensureRecipeSelection(id, recipe);
+      sel.servings = Math.min(24, Math.max(0.5, sel.servings + Number(delta)));
+      renderRecipeList();
+      regenerateBulkFromRecipes();
+      return;
+    }
+    const deleteBtn = e.target.closest("[data-recipe-delete]");
+    if (deleteBtn) deleteRecipe(deleteBtn.dataset.recipeDelete);
+  });
+  $("btn-recipe-import").addEventListener("click", importRecipes);
   $("btn-update-profile").addEventListener("click", updateProfileFromSettings);
   $("btn-logout").addEventListener("click", signOut);
   // btn-open-expense-sheet はプレイヤー情報シートの中身として毎回作り直されるため、

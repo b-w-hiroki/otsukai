@@ -57,6 +57,7 @@ const state = {
   familySettings: {},
   shortcuts: {},
   stocks: {},
+  recipes: {},
   missions: {},
   missionLogs: {},
   points: {},
@@ -684,6 +685,12 @@ function attachFamilyListeners() {
     renderStocks();
     renderStockBadge();
     renderSuggestions(); // 「そろそろ切れるかも」にストックの残量が効くため
+  });
+  // 家族限定レシピ（材料の構造化データ。公開リポジトリには実データを置かず、
+  // 家族メンバーだけが読める families/{familyId}/recipes に保存する）
+  attach(familyRef().child("recipes"), "value", (s) => {
+    state.recipes = s.val() || {};
+    renderRecipeList();
   });
   // 行き先（設定タブで家族共通に登録するお店リスト。おつかいの「行き先」指定に使う）
   attach(familyRef().child("destinations"), "value", (s) => {

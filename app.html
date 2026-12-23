@@ -750,8 +750,24 @@
           <button id="btn-bulk-close" class="sheet-close">✕</button>
         </div>
         <div class="setup-form">
-          <p class="muted" style="font-size:13px;margin:0;">買い物メモを1行1品で貼り付けてください。分量はメモに入り、品名だけがリストに並びます。</p>
-          <textarea id="bulk-text" rows="7" placeholder="- [ ] 牛乳 1本&#10;- [ ] 卵 2個&#10;- [ ] 玉ねぎ 1個" aria-label="買い物メモの貼り付け欄"></textarea>
+          <div class="seg-control" role="tablist" aria-label="まとめて追加の方法">
+            <button type="button" class="seg-btn bulk-mode-btn active" data-bulk-mode="paste" role="tab">📋 貼り付け</button>
+            <button type="button" class="seg-btn bulk-mode-btn" data-bulk-mode="recipe" role="tab">🍳 レシピ</button>
+          </div>
+          <div id="bulk-paste-section" class="setup-form">
+            <p class="muted" style="font-size:13px;margin:0;">買い物メモを1行1品で貼り付けてください。分量はメモに入り、品名だけがリストに並びます。</p>
+            <textarea id="bulk-text" rows="7" placeholder="- [ ] 牛乳 1本&#10;- [ ] 卵 2個&#10;- [ ] 玉ねぎ 1個" aria-label="買い物メモの貼り付け欄"></textarea>
+          </div>
+          <div id="bulk-recipe-section" class="setup-form" style="display:none;">
+            <p class="muted" style="font-size:13px;margin:0;">家族だけが読める場所に保存したレシピから、人数に合わせて材料を生成します。常備品とストックがたっぷりの品は、最初はチェックが外れています。</p>
+            <div id="recipe-list"></div>
+            <details id="recipe-import-details">
+              <summary>レシピを取り込む（JSON）</summary>
+              <p class="muted" style="font-size:12px;">構造化したレシピJSON（1件または配列）を貼り付けると、家族限定の保存場所に入ります。例: {"title":"味噌汁","baseServings":2,"ingredients":[{"key":"tofu","name":"豆腐","qty":1,"unit":"丁"}]}</p>
+              <textarea id="recipe-import-text" rows="5" placeholder="レシピJSONを貼り付け" aria-label="レシピJSONの貼り付け欄"></textarea>
+              <button type="button" id="btn-recipe-import" class="ghost btn-block">取り込む</button>
+            </details>
+          </div>
           <div>
             <label style="font-size:10px;font-weight:800;color:var(--muted);text-transform:uppercase;letter-spacing:0.5px;display:block;margin-bottom:4px;">カテゴリ（全品に適用）</label>
             <div id="bulk-category" class="cat-chips">
