@@ -219,9 +219,15 @@ function finishLaunchGuide(mode) {
 function initAuthListener() {
   auth.onAuthStateChanged(async (user) => {
     if (!user) {
+      detachListeners();
       state.uid = null;
+      state.familyId = null;
       showScreen(hasSeenLaunchGuide() ? "auth" : "welcome");
       return;
+    }
+    if (state.uid && state.uid !== user.uid) {
+      detachListeners();
+      state.familyId = null;
     }
     state.uid = user.uid;
     state.email = user.email;
@@ -537,13 +543,18 @@ function hideFamilyError() { $("family-error").style.display = "none"; }
 
 // ===== Real-time listeners =====
 const listenerRefs = [];
+let familyListenerEpoch = 0;
 function attach(ref, event, cb, errCb) {
   ref.on(event, cb, errCb);
   listenerRefs.push({ ref, event, cb });
 }
 function detachListeners() {
+  familyListenerEpoch++;
   listenerRefs.forEach(({ ref, event, cb }) => ref.off(event, cb));
   listenerRefs.length = 0;
+  // Family-only recipe data and unsaved input must never survive a session switch.
+  state.recipes = {};
+  if (typeof resetBulkFamilyState === "function") resetBulkFamilyState();
 }
 function familyRef() { return db.ref("families/" + state.familyId); }
 
@@ -688,9 +699,13 @@ function attachFamilyListeners() {
   });
   // 家族限定レシピ（材料の構造化データ。公開リポジトリには実データを置かず、
   // 家族メンバーだけが読める families/{familyId}/recipes に保存する）
+  const recipeEpoch = familyListenerEpoch;
+  const recipeFamily = state.familyId;
+  const recipeUid = state.uid;
   attach(familyRef().child("recipes"), "value", (s) => {
+    if (recipeEpoch !== familyListenerEpoch || recipeFamily !== state.familyId || recipeUid !== state.uid) return;
     state.recipes = s.val() || {};
-    renderRecipeList();
+    if (typeof renderRecipeList === "function") renderRecipeList();
   });
   // 行き先（設定タブで家族共通に登録するお店リスト。おつかいの「行き先」指定に使う）
   attach(familyRef().child("destinations"), "value", (s) => {

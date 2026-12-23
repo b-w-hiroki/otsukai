@@ -447,6 +447,29 @@ function parseBulkImportText(text) {
 let bulkMode = "paste";      // "paste" | "recipe"
 let recipeSelections = {};   // recipeId -> {on, servings, variants:{}, groups:{}}
 
+function captureBulkScope() {
+  return { uid: state.uid, familyId: state.familyId, epoch: typeof familyListenerEpoch === "number" ? familyListenerEpoch : null };
+}
+function bulkScopeIsCurrent(scope) {
+  return scope.epoch !== null && typeof familyListenerEpoch === "number" &&
+    !!scope.uid && !!scope.familyId && scope.uid === state.uid &&
+    scope.familyId === state.familyId && scope.epoch === familyListenerEpoch;
+}
+function resetBulkFamilyState() {
+  bulkItems = [];
+  recipeSelections = {};
+  bulkMode = "paste";
+  bulkCategory = "food";
+  addingBulk = false;
+  for (const id of ["bulk-text", "bulk-common-memo", "recipe-import-text"]) {
+    const el = $(id);
+    if (el) el.value = "";
+  }
+  if ($("bulk-sheet")?.classList.contains("open")) closeBulkSheet();
+  if ($("recipe-list")) renderRecipeList();
+  if ($("bulk-preview") && $("btn-bulk-add")) renderBulkPreview();
+}
+
 function recipeEntries() {
   return Object.entries(state.recipes || {})
     .filter(([, r]) => r && r.title && Array.isArray(r.ingredients))
@@ -735,6 +758,9 @@ function sanitizeRecipe(raw, index) {
   return recipe;
 }
 async function importRecipes() {
+  const scope = captureBulkScope();
+  if (!bulkScopeIsCurrent(scope)) return;
+  const ref = familyRef();
   const text = $("recipe-import-text").value.trim();
   if (!text) return showToast("レシピJSONを貼り付けてください");
   let parsed;
@@ -748,18 +774,22 @@ async function importRecipes() {
   const ts = now();
   const updates = {};
   for (const recipe of recipes) {
-    const id = familyRef().child("recipes").push().key;
-    updates["recipes/" + id] = { ...recipe, createdBy: state.uid, createdAt: ts, updatedAt: ts };
+    const id = ref.child("recipes").push().key;
+    updates["recipes/" + id] = { ...recipe, createdBy: scope.uid, createdAt: ts, updatedAt: ts };
   }
-  if (!(await dbOp(familyRef().update(updates), "レシピを取り込めませんでした"))) return;
+  if (!(await dbOp(ref.update(updates), "レシピを取り込めませんでした")) || !bulkScopeIsCurrent(scope)) return;
   $("recipe-import-text").value = "";
   showToast(`レシピを${recipes.length}件取り込みました 🍳`);
 }
 async function deleteRecipe(id) {
+  const scope = captureBulkScope();
+  if (!bulkScopeIsCurrent(scope)) return;
+  const ref = familyRef();
   const recipe = (state.recipes || {})[id];
   if (!recipe) return;
   if (!confirm(`「${recipe.title}」を削除しますか？`)) return;
-  if (!(await dbOp(familyRef().child("recipes/" + id).remove(), "レシピを削除できませんでした"))) return;
+  if (!bulkScopeIsCurrent(scope)) return;
+  if (!(await dbOp(ref.child("recipes/" + id).remove(), "レシピを削除できませんでした")) || !bulkScopeIsCurrent(scope)) return;
   delete recipeSelections[id];
   showToast("レシピを削除しました");
 }
@@ -790,10 +820,12 @@ function renderBulkPreview() {
 function updateBulkAddButton() {
   const count = bulkItems.filter((i) => i.selected && i.name.trim()).length;
   const btn = $("btn-bulk-add");
+  if (!btn) return;
   btn.disabled = count === 0 || addingBulk;
   btn.textContent = count ? `${count}品をまとめて追加する` : "追加する品を選んでください";
 }
 function openBulkSheet() {
+  if (!bulkScopeIsCurrent(captureBulkScope()) || !$("bulk-sheet")) return;
   bulkCategory = "food";
   document.querySelectorAll("#bulk-category .cat-chip").forEach((chip) => {
     chip.classList.toggle("selected", chip.dataset.cat === bulkCategory);
@@ -801,13 +833,22 @@ function openBulkSheet() {
   setBulkMode(bulkMode);
   $("bulk-sheet").classList.add("open");
   $("sheet-backdrop").classList.add("open");
-  if (bulkMode === "paste") setTimeout(() => $("bulk-text").focus(), 350);
+  const scope = captureBulkScope();
+  if (bulkMode === "paste") setTimeout(() => {
+    if (bulkScopeIsCurrent(scope) && $("bulk-sheet")?.classList.contains("open")) $("bulk-text")?.focus();
+  }, 350);
 }
 function closeBulkSheet() {
-  $("bulk-sheet").classList.remove("open");
-  $("sheet-backdrop").classList.remove("open");
+  const sheet = $("bulk-sheet");
+  if (sheet?.classList.contains("open")) {
+    sheet.classList.remove("open");
+    $("sheet-backdrop")?.classList.remove("open");
+  }
 }
 async function addBulkRequests() {
+  const scope = captureBulkScope();
+  if (!bulkScopeIsCurrent(scope)) return;
+  const ref = familyRef();
   const selected = bulkItems.filter((i) => i.selected && i.name.trim());
   if (!selected.length) return showToast("追加する品を選んでください");
   if (!bulkCategory) return showToast("カテゴリを選んでください");
@@ -823,11 +864,11 @@ async function addBulkRequests() {
       + ts + "-" + Math.random().toString(36).slice(2, 8);
     const updates = {};
     selected.forEach((item, index) => {
-      const id = familyRef().child("requests").push().key;
+      const id = ref.child("requests").push().key;
       const memo = [item.memo.trim(), commonMemo].filter(Boolean).join("｜").slice(0, 200);
       const req = {
         name: item.name.trim().slice(0, 60), diff: "normal", urgent: false,
-        status: "open", requestedBy: state.uid, requestedAt: ts,
+        status: "open", requestedBy: scope.uid, requestedAt: ts,
         category: bulkCategory, source: item.source || "bulk",
       };
       if (memo) req.memo = memo;
@@ -838,8 +879,8 @@ async function addBulkRequests() {
       }
       updates["requests/" + id] = req;
     });
-    if (!(await dbOp(familyRef().update(updates), "まとめて追加できませんでした"))) return;
-    adjustStat(state.uid, "requestedCount", selected.length);
+    if (!(await dbOp(ref.update(updates), "まとめて追加できませんでした")) || !bulkScopeIsCurrent(scope)) return;
+    adjustStat(scope.uid, "requestedCount", selected.length);
     $("bulk-text").value = "";
     $("bulk-common-memo").value = "";
     bulkItems = [];
@@ -847,8 +888,10 @@ async function addBulkRequests() {
     closeBulkSheet();
     showToast(`${selected.length}品を追加しました 🛒`);
   } finally {
-    addingBulk = false;
-    updateBulkAddButton();
+    if (bulkScopeIsCurrent(scope)) {
+      addingBulk = false;
+      updateBulkAddButton();
+    }
   }
 }
 
