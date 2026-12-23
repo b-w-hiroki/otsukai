@@ -879,8 +879,11 @@ async function addBulkRequests() {
       }
       updates["requests/" + id] = req;
     });
+    // Include the count in the same family-scoped atomic multi-path update.
+    // A late acknowledgement must neither lose the count nor update a new family.
+    updates["stats/" + scope.uid + "/requestedCount"] =
+      firebase.database.ServerValue.increment(selected.length);
     if (!(await dbOp(ref.update(updates), "まとめて追加できませんでした")) || !bulkScopeIsCurrent(scope)) return;
-    adjustStat(scope.uid, "requestedCount", selected.length);
     $("bulk-text").value = "";
     $("bulk-common-memo").value = "";
     bulkItems = [];

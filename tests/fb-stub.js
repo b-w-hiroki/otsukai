@@ -20,7 +20,10 @@
     }
     const last = keys[keys.length - 1];
     if (val === null || val === undefined) delete o[last];
-    else o[last] = deepCopy(val);
+    else if (val && typeof val === "object" && Number.isFinite(val[".sv"]?.increment)) {
+      const previous = typeof o[last] === "number" ? o[last] : 0;
+      o[last] = previous + val[".sv"].increment;
+    } else o[last] = deepCopy(val);
     fireAll();
   };
   const snap = (path) => ({
@@ -82,6 +85,9 @@
     messaging: Object.assign(() => ({ onMessage() {}, getToken: async () => null }), { isSupported: () => false }),
     app: () => ({ functions: () => ({ httpsCallable: () => async () => { throw new Error("functions未デプロイ（スタブ）"); } }) }),
   };
+
+  // Namespaced compat API used by the real SDK for server-side increments.
+  self.firebase.database.ServerValue = { increment: delta => ({ ".sv": { increment: delta } }) };
 
   // ===== シードデータ（親じろう視点） =====
   const now = Date.now();
