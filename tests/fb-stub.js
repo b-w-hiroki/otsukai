@@ -141,6 +141,39 @@
         // 履歴ゼロでも「買う間隔」を手入力してあるもの（30日ごと・29日前に補充 → あと1日）
         st4: { name: "コンタクト洗浄液", level: "ok", cycleDays: 30, lastFilledAt: now - 29 * D, updatedBy: "uid-mom", updatedAt: now - 29 * D },
       },
+      // 家族限定レシピの汎用ダミー（実データは入れない）。
+      // カレー: しょうゆはストックたっぷり、米は残り少ない、塩は常備品。
+      // 味噌汁: だしの置換バリアントと、トッピングの任意材料グループ。
+      recipes: {
+        rc1: {
+          title: "カレーライス", baseServings: 4, baseLabel: "4人分",
+          ingredients: [
+            { key: "potato", name: "じゃがいも", qty: 3, unit: "個" },
+            { key: "carrot", name: "にんじん", qty: 1, unit: "本" },
+            { key: "onion", name: "玉ねぎ", qty: 2, unit: "個" },
+            { key: "beef", name: "牛肉", qty: 300, unit: "g" },
+            { key: "curry-roux", name: "カレールー", qty: 1, unit: "箱" },
+            { key: "rice", name: "米", qty: 2, unit: "合" },
+            { key: "soy-sauce", name: "しょうゆ", qty: 1, unit: "tbsp" },
+            { key: "salt", name: "塩", qty: 0.5, unit: "tsp", pantry: true },
+          ],
+          createdBy: "uid-parent", createdAt: now - D, updatedAt: now - D,
+        },
+        rc2: {
+          title: "味噌汁", baseServings: 2, baseLabel: "2人分", defaultVariant: "pack",
+          ingredients: [
+            { key: "tofu", name: "豆腐", qty: 1, unit: "丁" },
+            { key: "miso", name: "味噌", qty: 2, unit: "tbsp" },
+            { key: "dashi-pack", name: "だしパック", qty: 1, unit: "袋",
+              variantGroup: "dashi", variant: "pack", variantLabel: "だしパック" },
+            { key: "dashi-granule", name: "顆粒だし", qty: 2, unit: "tsp",
+              variantGroup: "dashi", variant: "granule", variantLabel: "顆粒だし" },
+            { key: "wakame", name: "乾燥わかめ", qty: 1, unit: "tbsp",
+              optional: true, optionalGroup: "トッピング" },
+          ],
+          createdBy: "uid-mom", createdAt: now - D, updatedAt: now - D,
+        },
+      },
       missions: {},
       missionLogs: {},
       weekly: {}, // 下でセット（週キーは実行時に計算）

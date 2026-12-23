@@ -119,8 +119,29 @@
 | `claimedBy` / `claimedAt` | | 「買うよ」宣言時にセット |
 | `completedBy` / `completedAt` | | 完了時にセット |
 | `reactions` | object `{uid: 絵文字}` | 任意 |
+| `source` | string | 任意（貼り付け取り込みでは `"bulk"`、レシピ生成では `"recipe"`） |
+| `batchId` / `batchCount` / `batchNotify` | string / number / boolean | 任意（まとめて追加の2品以上で付く。通知は `batchNotify: true` の先頭1品だけ） |
 
 宣言・完了はRTDBトランザクションで二重処理を防止。
+
+## families/{familyId}/recipes/{id}（家族限定レシピ）
+
+家族メンバーだけ読み書き。**レシピの実データは公開リポジトリに置かない**
+（汎用の生成・取り込みコードだけを公開し、実データはこの家族限定領域に保存する）。
+
+| フィールド | 型 | 必須/任意 |
+|---|---|---|
+| `title` | string | ○ |
+| `baseServings` | number | ○（分量の基準人数。換算の分母） |
+| `baseLabel` / `sourceUrl` / `defaultVariant` | string | 任意 |
+| `ingredients` | array | ○（1〜100件） |
+| `createdBy` / `createdAt` / `updatedAt` | string(uid) / number(ms) | 取り込み時にセット |
+
+`ingredients[]` は `{key, name, qty, unit, note?, pantry?, optional?, optionalGroup?,
+variantGroup?, variant?, variantLabel?, fixedQty?, mergeName?, gramsPerTbsp?}`。
+`qty` は数値・`[下限, 上限]`・`null`（適量など）のいずれか。
+`pantry` は常備品（在庫確認として初期未選択）、`variantGroup`/`variant` は材料の置換、
+`optionalGroup` はまとめて有無を選ぶ任意材料グループ、`fixedQty` は人数で比例させない分量。
 
 ## families/{familyId}/extraExpenses/{id}
 

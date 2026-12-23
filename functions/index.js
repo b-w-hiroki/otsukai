@@ -264,10 +264,19 @@ exports.notifyNewRequest = functions
   .onCreate(async (snap, context) => {
     const r = snap.val();
     if (!r || r.status !== "open") return null;
+    // まとめて追加（batchId 付き）は先頭の1品だけ通知し、品数分連発させない
+    if (r.batchId && !r.batchNotify) return null;
     const { familyId } = context.params;
     const requester = await memberName(familyId, r.requestedBy);
     try {
-      if (r.assignedTo) {
+      if (r.batchId && r.batchNotify) {
+        await sendToFamily(familyId, {
+          title: "🛒 まとめて追加",
+          body: `${requester}さんが買い物リストに${r.batchCount || ""}品追加しました（${r.name} など）`,
+          tag: `request-batch-${r.batchId}`,
+          filterUid: { exclude: r.requestedBy },
+        });
+      } else if (r.assignedTo) {
         await sendToFamily(familyId, {
           title: "📌 あなたに指名のおつかい",
           body: `${requester}さんから「${r.name}」を頼まれました`,

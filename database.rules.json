@@ -59,6 +59,9 @@
         "stocks": {
           ".write": "auth != null && root.child('families/' + $familyId + '/members/' + auth.uid).exists()"
         },
+        "recipes": {
+          ".write": "auth != null && root.child('families/' + $familyId + '/members/' + auth.uid).exists()"
+        },
         "missions": {
           ".write": "auth != null && root.child('families/' + $familyId + '/members/' + auth.uid).exists()"
         },
