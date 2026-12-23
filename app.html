@@ -526,6 +526,7 @@
     <div id="shortcut-float-wrap" class="shortcut-float-wrap" data-tab="requests" style="display:none;">
       <!-- 「よく買うもの」は下部タブを廃止し、ここから開くシート（#shortcut-sheet）に一本化した -->
       <button id="btn-shortcut-toggle" class="shortcut-float-btn"><span style="font-size:17px;line-height:1;">⚡</span> よく買う</button>
+      <button id="btn-bulk-float" class="shortcut-float-btn"><span style="font-size:17px;line-height:1;">📋</span> まとめて</button>
       <!-- 履歴はこの列からは外した。プレイヤー情報シート（アバターをタップ）の
            「🛒買い物履歴」から開ける。空いた枠は追加ボタンにした -->
       <button id="btn-add-float" class="shortcut-float-btn add"><span style="font-size:17px;line-height:1;">＋</span> 追加</button>
@@ -735,6 +736,36 @@
           <span>🔁 続けて追加する（閉じずに次を入力）</span>
         </label>
         <button id="btn-add-request" class="btn-block">追加する</button>
+      </div>
+    </div>
+
+    <!-- まとめて追加シート: 1行1品の買い物メモを貼り付けて一括追加する。
+         品名と分量メモに分けてプレビューし、既にリストにある品・購入済みの記載・
+         「在庫確認」見出し以降の品は初期状態で未選択になる。 -->
+    <div id="bulk-sheet" class="sheet">
+      <div class="sheet-handle"></div>
+      <div class="sheet-content">
+        <div class="sheet-header">
+          <div class="sheet-title">📋 まとめて追加</div>
+          <button id="btn-bulk-close" class="sheet-close">✕</button>
+        </div>
+        <div class="setup-form">
+          <p class="muted" style="font-size:13px;margin:0;">買い物メモを1行1品で貼り付けてください。分量はメモに入り、品名だけがリストに並びます。</p>
+          <textarea id="bulk-text" rows="7" placeholder="- [ ] 牛乳 1本&#10;- [ ] 卵 2個&#10;- [ ] 玉ねぎ 1個" aria-label="買い物メモの貼り付け欄"></textarea>
+          <div>
+            <label style="font-size:10px;font-weight:800;color:var(--muted);text-transform:uppercase;letter-spacing:0.5px;display:block;margin-bottom:4px;">カテゴリ（全品に適用）</label>
+            <div id="bulk-category" class="cat-chips">
+              <button type="button" class="cat-chip selected" data-cat="food">🍎 食品</button>
+              <button type="button" class="cat-chip" data-cat="daily">🧻 日用品</button>
+              <button type="button" class="cat-chip" data-cat="other">📦 その他</button>
+            </div>
+          </div>
+          <input id="bulk-common-memo" placeholder="共通メモ（任意・全品のメモに付きます）" maxlength="100" />
+          <div id="bulk-preview"></div>
+        </div>
+      </div>
+      <div class="sheet-footer">
+        <button id="btn-bulk-add" class="btn-block" disabled>追加する品を選んでください</button>
       </div>
     </div>
 

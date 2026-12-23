@@ -478,7 +478,7 @@ function wireGlobalEvents() {
   $("btn-stock-register").addEventListener("click", openStockSheet);
   $("btn-mission-register").addEventListener("click", openMissionSheet);
   $("btn-sheet-close").addEventListener("click", closeSheet);
-  $("sheet-backdrop").addEventListener("click", () => { closeSheet(); closeStockSheet(); closeMissionSheet(); closePlayerSheet(); closeStockDetail(); closeHistorySheet(); closeFamilySheet(); closeMissionHistorySheet(); closeExpenseSheet(); closeShortcutSheet(); });
+  $("sheet-backdrop").addEventListener("click", () => { closeSheet(); closeBulkSheet(); closeStockSheet(); closeMissionSheet(); closePlayerSheet(); closeStockDetail(); closeHistorySheet(); closeFamilySheet(); closeMissionHistorySheet(); closeExpenseSheet(); closeShortcutSheet(); });
   $("btn-add-request").addEventListener("click", () => { if (editingRequestId) updateRequest(); else if (editingShortcutId) updateShortcut(); else if (shortcutMode) addShortcutFromSheet(); else addRequest(); });
   $("btn-shortcut-edit").addEventListener("click", () => {
     shortcutsEditMode = !shortcutsEditMode;
@@ -497,6 +497,37 @@ function wireGlobalEvents() {
   // 履歴は買い物ページのフロート列から外した（プレイヤー情報シートの
   // 「🛒買い物履歴」から引き続き開ける）。空いた枠は追加ボタンにした
   $("btn-add-float").addEventListener("click", openSheet);
+  // まとめて追加（貼り付け取り込み）: 貼るたびにプレビューを作り直す。
+  // プレビュー内のチェック・品名・メモ編集は再描画せず状態だけ更新する
+  // （入力中にフォーカスが飛ばないようにするため）。
+  $("btn-bulk-float").addEventListener("click", openBulkSheet);
+  $("btn-bulk-close").addEventListener("click", closeBulkSheet);
+  $("bulk-text").addEventListener("input", () => {
+    bulkItems = parseBulkImportText($("bulk-text").value);
+    renderBulkPreview();
+  });
+  $("bulk-category").addEventListener("click", (e) => {
+    const chip = e.target.closest(".cat-chip");
+    if (!chip) return;
+    bulkCategory = chip.dataset.cat;
+    document.querySelectorAll("#bulk-category .cat-chip").forEach((c) =>
+      c.classList.toggle("selected", c === chip));
+  });
+  $("bulk-preview").addEventListener("change", (e) => {
+    const idx = e.target.dataset.bulkCheck;
+    if (idx === undefined) return;
+    bulkItems[Number(idx)].selected = e.target.checked;
+    updateBulkAddButton();
+  });
+  $("bulk-preview").addEventListener("input", (e) => {
+    if (e.target.dataset.bulkName !== undefined) {
+      bulkItems[Number(e.target.dataset.bulkName)].name = e.target.value;
+      updateBulkAddButton();
+    } else if (e.target.dataset.bulkMemo !== undefined) {
+      bulkItems[Number(e.target.dataset.bulkMemo)].memo = e.target.value;
+    }
+  });
+  $("btn-bulk-add").addEventListener("click", addBulkRequests);
   $("btn-update-profile").addEventListener("click", updateProfileFromSettings);
   $("btn-logout").addEventListener("click", signOut);
   // btn-open-expense-sheet はプレイヤー情報シートの中身として毎回作り直されるため、
@@ -603,6 +634,7 @@ function wireGlobalEvents() {
   document.addEventListener("keydown", (e) => {
     if (e.key !== "Escape") return;
     closeSheet();
+    closeBulkSheet();
     closeStockSheet();
     closeMissionSheet();
     closeStockDetail();

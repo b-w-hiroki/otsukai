@@ -328,6 +328,198 @@ async function addRequest() {
     addingRequest = false;
   }
 }
+// ===== まとめて追加（貼り付け取り込み） =====
+// 1行1品のテキスト（買い物メモ・レシピの材料リストなど）を貼ると、
+// 品名と分量メモに分けてプレビューし、選んだ品だけを一括追加する。
+// 品名には材料名だけを入れ、分量はメモへ回す（品名に分量を混ぜると
+// ストック・よく買うもの・購入間隔の名前照合が一致しなくなるため）。
+// 家庭ごとのレシピや材料データはここに持たない。汎用パーサだけ。
+let bulkItems = [];          // プレビュー中の品目 {name, memo, selected, badges[]}
+let bulkCategory = "food";   // まとめて追加する全品のカテゴリ
+let addingBulk = false;      // 二度押し防止
+
+const BULK_QTY_RE = /^(.*?)[\s　]+((?:約)?[0-9０-９]+(?:[.,][0-9０-９]+)?(?:\s*[〜~\-]\s*[0-9０-９]+(?:[.,][0-9０-９]+)?)?\s*(?:kg|g|ml|l|L|個|本|片|枚|袋|パック|缶|瓶|束|株|玉|切れ|尾|匹|膳|合|ロール|箱|セット)(?:[・／/].*)?|(?:大さじ|小さじ)\s*[0-9０-９¼½¾⅓]+(?:[・／/].*)?|適量|少々|お好みで)$/;
+
+function normalizeBulkName(name) {
+  return String(name || "").normalize("NFKC").replace(/[\s　]/g, "").toLowerCase();
+}
+
+// 1行を {name, memo} に分ける。分量らしき末尾と括弧書きはメモへ回す。
+function splitBulkLine(line) {
+  let text = line.trim();
+  let memoParts = [];
+  // 末尾の括弧書き（例: セロリ 1本（茎）／粉チーズ（任意））
+  const paren = text.match(/^(.*?)[（(]([^）)]*)[）)]\s*$/);
+  if (paren && paren[1].trim()) {
+    text = paren[1].trim();
+    if (paren[2].trim()) memoParts.push(paren[2].trim());
+  }
+  const m = text.match(BULK_QTY_RE);
+  if (m && m[1].trim()) {
+    return { name: m[1].trim(), memo: [m[2].trim(), ...memoParts].join("・") };
+  }
+  return { name: text, memo: memoParts.join("・") };
+}
+
+// 貼り付けテキスト全体を品目配列にする。
+// - 箇条書き記号（- [ ] / □ / ・ / 番号）は剥がす
+// - [x] 済みの行と「在庫確認」見出し以降の行は、初期状態で未選択にする
+// - 「塩・こしょう（在庫確認）」のように・で並んだ行は品ごとに分ける
+// - 同じ品名が複数行あれば1品にまとめ、分量メモを＋でつなぐ
+function parseBulkImportText(text) {
+  const items = [];
+  const byKey = new Map();
+  let confirmSection = false;
+  const pushItem = (name, memo, badges, selected) => {
+    const key = normalizeBulkName(name);
+    if (!key) return;
+    if (byKey.has(key)) {
+      const existing = byKey.get(key);
+      if (memo && !existing.memo.split("＋").includes(memo)) {
+        existing.memo = existing.memo ? existing.memo + "＋" + memo : memo;
+      }
+      for (const b of badges) if (!existing.badges.includes(b)) existing.badges.push(b);
+      existing.selected = existing.selected && selected;
+      return;
+    }
+    const item = { name: name.slice(0, 60), memo: memo.slice(0, 200), badges: [...badges], selected };
+    byKey.set(key, item);
+    items.push(item);
+  };
+  for (const rawLine of String(text || "").split(/\r?\n/)) {
+    let line = rawLine.trim();
+    if (!line) continue;
+    // 見出し行（在庫確認…: など）は品目ではなく区切りとして扱う
+    if (/^在庫確認/.test(line) && /[:：]$/.test(line)) { confirmSection = true; continue; }
+    if (/^#{1,6}\s/.test(line) || (/[:：]$/.test(line) && !/^[-*・□]/.test(line))) continue;
+    let checked = false;
+    const checkMatch = line.match(/^[-*・]?\s*\[([ xX])\]\s*/);
+    if (checkMatch) {
+      checked = checkMatch[1].toLowerCase() === "x";
+      line = line.slice(checkMatch[0].length).trim();
+    } else {
+      line = line.replace(/^(?:[-*・□☐]|\d+[.)、])\s*/, "").trim();
+    }
+    if (!line) continue;
+    const badges = [];
+    if (checked) badges.push("購入済みの記載");
+    if (confirmSection) badges.push("在庫確認");
+    const selected = !checked && !confirmSection;
+    // 「塩・こしょう（在庫確認）」形式: 分量が無く・で並ぶ行は品ごとに分ける
+    const parenMemo = line.match(/^(.*?)[（(](在庫確認|任意)[）)]\s*$/);
+    const body = parenMemo ? parenMemo[1].trim() : line;
+    if (body.includes("・") && !/[0-9０-９¼½¾⅓]|大さじ|小さじ|適量|少々/.test(body)) {
+      const parts = body.split("・").map((s) => s.trim()).filter(Boolean);
+      if (parts.length > 1) {
+        const itemBadges = parenMemo ? [...badges, parenMemo[2]] : badges;
+        const itemSelected = selected && !(parenMemo && parenMemo[2] === "在庫確認");
+        for (const part of parts) pushItem(part, "", itemBadges, itemSelected);
+        continue;
+      }
+    }
+    const { name, memo } = splitBulkLine(line);
+    if (name) pushItem(name, memo, badges, selected);
+  }
+  // 既にリストにある品（未受託・買いに行く）は初期状態で未選択にする
+  const existingNames = new Map();
+  for (const r of Object.values(state.requests || {})) {
+    if (r && (r.status === "open" || r.status === "claimed")) {
+      existingNames.set(normalizeBulkName(r.name), r.status);
+    }
+  }
+  for (const item of items) {
+    const status = existingNames.get(normalizeBulkName(item.name));
+    if (status) {
+      item.badges.push(status === "claimed" ? "既にリストにある（買いに行く）" : "既にリストにある");
+      item.selected = false;
+    }
+  }
+  return items;
+}
+
+function renderBulkPreview() {
+  const wrap = $("bulk-preview");
+  if (!bulkItems.length) {
+    wrap.innerHTML = '<p class="muted" style="font-size:13px;">貼り付けると、ここに品目が並びます。追加する品だけにチェックが入ります。</p>';
+  } else {
+    wrap.innerHTML = bulkItems.map((item, i) => `
+      <div class="bulk-row">
+        <label class="bulk-check">
+          <input type="checkbox" data-bulk-check="${i}" ${item.selected ? "checked" : ""} />
+        </label>
+        <div class="bulk-fields">
+          <input data-bulk-name="${i}" value="${escapeHtml(item.name)}" maxlength="60" aria-label="品名" />
+          <input data-bulk-memo="${i}" value="${escapeHtml(item.memo)}" maxlength="200" placeholder="分量・メモ（任意）" aria-label="分量・メモ" />
+          ${item.badges.length ? `<div class="bulk-badges">${item.badges.map((b) => `<span class="bulk-badge">${escapeHtml(b)}</span>`).join("")}</div>` : ""}
+        </div>
+      </div>`).join("");
+  }
+  updateBulkAddButton();
+}
+function updateBulkAddButton() {
+  const count = bulkItems.filter((i) => i.selected && i.name.trim()).length;
+  const btn = $("btn-bulk-add");
+  btn.disabled = count === 0 || addingBulk;
+  btn.textContent = count ? `${count}品をまとめて追加する` : "追加する品を選んでください";
+}
+function openBulkSheet() {
+  bulkCategory = "food";
+  document.querySelectorAll("#bulk-category .cat-chip").forEach((chip) => {
+    chip.classList.toggle("selected", chip.dataset.cat === bulkCategory);
+  });
+  bulkItems = parseBulkImportText($("bulk-text").value);
+  renderBulkPreview();
+  $("bulk-sheet").classList.add("open");
+  $("sheet-backdrop").classList.add("open");
+  setTimeout(() => $("bulk-text").focus(), 350);
+}
+function closeBulkSheet() {
+  $("bulk-sheet").classList.remove("open");
+  $("sheet-backdrop").classList.remove("open");
+}
+async function addBulkRequests() {
+  const selected = bulkItems.filter((i) => i.selected && i.name.trim());
+  if (!selected.length) return showToast("追加する品を選んでください");
+  if (!bulkCategory) return showToast("カテゴリを選んでください");
+  if (addingBulk) return;
+  addingBulk = true;
+  updateBulkAddButton();
+  try {
+    const commonMemo = $("bulk-common-memo").value.trim();
+    const ts = now();
+    // 同じ貼り付けの二重追加を防ぐためのバッチ識別子。
+    // 通知は先頭の1品だけに batchNotify を付け、品数分連発させない。
+    const batchId = "bulk-" + ts + "-" + Math.random().toString(36).slice(2, 8);
+    const updates = {};
+    selected.forEach((item, index) => {
+      const id = familyRef().child("requests").push().key;
+      const memo = [item.memo.trim(), commonMemo].filter(Boolean).join("｜").slice(0, 200);
+      const req = {
+        name: item.name.trim().slice(0, 60), diff: "normal", urgent: false,
+        status: "open", requestedBy: state.uid, requestedAt: ts,
+        category: bulkCategory, source: "bulk",
+      };
+      if (memo) req.memo = memo;
+      if (selected.length > 1) {
+        req.batchId = batchId;
+        req.batchCount = selected.length;
+        if (index === 0) req.batchNotify = true;
+      }
+      updates["requests/" + id] = req;
+    });
+    if (!(await dbOp(familyRef().update(updates), "まとめて追加できませんでした"))) return;
+    adjustStat(state.uid, "requestedCount", selected.length);
+    $("bulk-text").value = "";
+    $("bulk-common-memo").value = "";
+    bulkItems = [];
+    closeBulkSheet();
+    showToast(`${selected.length}品を追加しました 🛒`);
+  } finally {
+    addingBulk = false;
+    updateBulkAddButton();
+  }
+}
+
 function openEditSheet(r) {
   editingRequestId = r.id;
   populateAssigneeSelect();

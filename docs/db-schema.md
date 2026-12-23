@@ -119,6 +119,8 @@
 | `claimedBy` / `claimedAt` | | 「買うよ」宣言時にセット |
 | `completedBy` / `completedAt` | | 完了時にセット |
 | `reactions` | object `{uid: 絵文字}` | 任意 |
+| `source` | string | 任意（まとめて追加では `"bulk"`） |
+| `batchId` / `batchCount` / `batchNotify` | string / number / boolean | 任意（まとめて追加の2品以上で付く。通知は `batchNotify: true` の先頭1品だけ） |
 
 宣言・完了はRTDBトランザクションで二重処理を防止。
 
