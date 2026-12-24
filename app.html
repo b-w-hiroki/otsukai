@@ -16,7 +16,7 @@
   <meta name="apple-mobile-web-app-title" content="おつかい" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" />
-  <link rel="stylesheet" href="./styles.css?v=170" />
+  <link rel="stylesheet" href="./styles.css?v=171" />
 </head>
 <body>
   <!-- 横持ち検知（スマホの横持ちのみ対象）。manifest.json の orientation:portrait は
@@ -617,7 +617,7 @@
       <div class="sheet-content">
         <div class="sheet-header">
           <div class="sheet-title">🛍️ おつかいを追加</div>
-          <button type="button" id="btn-bulk-float" class="ghost bulk-add-entry" hidden>まとめて</button>
+          <button type="button" id="btn-bulk-float" class="ghost bulk-add-entry" hidden disabled>まとめて</button>
           <button id="btn-sheet-close" class="sheet-close">✕</button>
         </div>
         <div class="setup-form">
@@ -711,7 +711,7 @@
     <!-- まとめて追加シート: 1行1品の買い物メモを貼り付けて一括追加する。
          品名と分量メモに分けてプレビューし、既にリストにある品・購入済みの記載・
          「在庫確認」見出し以降の品は初期状態で未選択になる。 -->
-    <div id="bulk-sheet" class="sheet">
+    <div id="bulk-sheet" class="sheet" hidden inert>
       <div class="sheet-handle"></div>
       <div class="sheet-content">
         <div class="sheet-header">
@@ -997,15 +997,15 @@
        読み込み順はこの並び順で保証される（後続ファイルは先行ファイルの関数・状態を参照できる）。 -->
   <!-- お知らせのデータ（news.html と共通）。依存なしなので app-*.js より前でよい -->
   <script src="./news.js"></script>
-  <script src="./app-core.js?v=170"></script>
-  <script src="./app-requests.js?v=170"></script>
-  <script src="./app-rewards.js?v=170"></script>
+  <script src="./app-core.js?v=171"></script>
+  <script src="./app-requests.js?v=171"></script>
+  <script src="./app-rewards.js?v=171"></script>
   <script src="./app-stock.js"></script>
   <script src="./app-mission-admin.js"></script>
-  <script src="./app-render.js?v=170"></script>
+  <script src="./app-render.js?v=171"></script>
   <script src="./app-notify.js"></script>
   <script src="./app-lowstock.js"></script>
   <script src="./app-history.js"></script>
-  <script src="./app-init.js?v=170"></script>
+  <script src="./app-init.js?v=171"></script>
 </body>
 </html>

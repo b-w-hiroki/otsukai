@@ -4,7 +4,9 @@
 // 「在庫確認」見出し以降の品は初期状態で未選択になる。
 // 選んだ品だけが一括追加され、品名に分量が混ざらない。
 import { startHarness } from "../harness.mjs";
-const t = await startHarness({ noAnimation: true, dialogAction: "dismiss" });
+// Only the loopback test response re-enables the dormant UI. Deployed HTML remains disabled.
+const restoreBulkFixture = (rel, text) => rel === "app.html" ? text.replace(/(<button type="button" id="btn-bulk-float"[^>]*?) disabled(?=>)/, "$1").replace('<div id="bulk-sheet" class="sheet" hidden inert>', '<div id="bulk-sheet" class="sheet">') : null;
+const t = await startHarness({ transform: restoreBulkFixture, noAnimation: true, dialogAction: "dismiss" });
 const { page, sleep, errs } = t;
 const check = t.check;
 await t.ready();

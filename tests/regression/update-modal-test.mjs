@@ -6,7 +6,7 @@ let APP_MARKER = "OLD";   // app-init.js に埋める識別子。更新後に NE
 const t = await startHarness({
   transform: (rel, text) => {
     if (rel === "sw.js") return text.replace(/const CACHE = "otsukai-[^"]+"/, `const CACHE = "otsukai-${SW_VERSION}"`);
-    if (rel === "app.html") return text.replace(/\?v=170(?=")/g, "?v="+SW_VERSION.slice(1));
+    if (rel === "app.html") return text.replace(/\?v=171(?=")/g, "?v="+SW_VERSION.slice(1));
     // app-init.js は分割後も最後に読み込まれるファイル（index.html の <script> 順）。
     // ここにマーカーを埋めれば「全 app-*.js の読み込みが完了したか」の確認になる。
     if (rel === "app-init.js") return text + `\n// build-marker: ${APP_MARKER}\nself.__BUILD='${APP_MARKER}';\n`;
@@ -26,7 +26,7 @@ const build1 = await page.evaluate(()=>self.__BUILD);
 check("初回のビルド識別子", build1==="OLD", build1);
 
 // --- 新バージョンをデプロイ ---
-SW_VERSION = "v170"; APP_MARKER = "NEW";
+SW_VERSION = "v171"; APP_MARKER = "NEW";
 // アプリに戻ったときの更新チェックを発火（visibilitychange）
 await page.evaluate(()=>document.dispatchEvent(new Event("visibilitychange")));
 await sleep(3000);
@@ -81,7 +81,7 @@ const ver = await page.evaluate(()=>new Promise(res=>{
   navigator.serviceWorker.controller?.postMessage({type:"GET_VERSION"});
   setTimeout(()=>res("timeout"),3000);
 }));
-check("SWのバージョンも上がっている", ver==="otsukai-v170", ver);
+check("SWのバージョンも上がっている", ver==="otsukai-v171", ver);
 check("更新後はモーダルが消えている", !(await page.locator("#update-modal.open").count()));
 
 await t.finish();

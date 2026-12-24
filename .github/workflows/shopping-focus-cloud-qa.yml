@@ -1,4 +1,4 @@
-name: Focus v170 release emulator QA
+name: Focus v171 release emulator QA
 
 # Run only on the existing release-candidate branch, not on master or forks.
 # The repository is public; use the standard GitHub-hosted Linux runner.
@@ -11,7 +11,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: focus-v170-qa-${{ github.ref }}
+  group: focus-v171-qa-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -101,13 +101,13 @@ jobs:
           node --test tests/security/invite-test.mjs tests/security/invite-service-test.mjs
           cp database.rules.json tests/security/database.rules.json
           timeout --kill-after=15s 300s ../node_modules/.bin/firebase emulators:exec --project demo-otsukai-authz --config tests/security/firebase.json --only database 'node tests/security/rules-test.mjs && node tests/security/invite-integration-test.mjs'
-      - name: Fixed 41-test regression suite and document/transaction checks
+      - name: Fixed 42-test regression suite and document/transaction checks
         if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
         shell: bash
         run: |
           set -euo pipefail
           cd "$QA_DIR"
-          test "$(find qa/tests/regression -maxdepth 1 -name '*.mjs' | wc -l | tr -d ' ')" = 41
+          test "$(find qa/tests/regression -maxdepth 1 -name '*.mjs' | wc -l | tr -d ' ')" = 42
           node archive-qa.cjs
           node candidate/tests/experiments/shopping-focus/transaction-read-failure-qa.cjs
           cd qa
@@ -120,12 +120,10 @@ jobs:
         run: |
           set -euo pipefail
           cd "$QA_DIR"
-          mkdir -p qa/tests/extra-local
-          cp shopping-focus-test.mjs shopping-release-news-test.mjs history-undo-test.mjs shopping-release-news-sw-test.mjs qa/tests/extra-local/
           result=0
-          node qa/tests/extra-local/shopping-focus-test.mjs || result=1
-          node qa/tests/extra-local/history-undo-test.mjs || result=1
-          node qa/tests/extra-local/shopping-release-news-test.mjs || result=1
-          OTSUKAI_OLD="$QA_DIR/base" node qa/tests/extra-local/shopping-release-news-sw-test.mjs || result=1
+          node qa/tests/experiments/shopping-focus/shopping-focus-test.mjs || result=1
+          node qa/tests/experiments/shopping-focus/history-undo-test.mjs || result=1
+          node qa/tests/experiments/shopping-focus/shopping-release-news-test.mjs || result=1
+          OTSUKAI_OLD="$QA_DIR/base" node qa/tests/experiments/shopping-focus/shopping-release-news-sw-test.mjs || result=1
           exit "$result"
       # Deliberately no deploy, cloud project auth, secrets, artifact storage, paid runner or repo write.

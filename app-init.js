@@ -416,6 +416,7 @@ function wireGlobalEvents() {
     "bulk-sheet", "bulk-paste-section", "bulk-recipe-section"
   ].every(id => $(id))) {
     $("btn-bulk-float").addEventListener("click", () => {
+      if ($("btn-bulk-float").disabled || $("bulk-sheet").hidden || $("bulk-sheet").inert) return;
       if ($("sheet-add")?.classList.contains("open")) {
         if (editingRequestId || addingRequest) return;
         const draft = $("new-name").value.trim() || selectedCategory || selectedDestination ||

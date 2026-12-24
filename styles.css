@@ -2194,4 +2194,4 @@ body.shopping-main {
 
 /* Single primary add entry; move bulk/recipe inside only the add-mode sheet. */
 #btn-bulk-float.bulk-add-entry { flex: 0 0 auto; min-height: 44px; padding: 6px 10px; font-size: 12px; white-space: nowrap; }
-#btn-bulk-float[hidden] { display: none !important; }
+#btn-bulk-float[hidden], #btn-bulk-float:disabled, #bulk-sheet[hidden] { display: none !important; }

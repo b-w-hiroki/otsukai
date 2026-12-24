@@ -1,5 +1,5 @@
 // Run through the local-only harness adapter with OTSUKAI_OLD pointing at the pinned v169 checkout.
-import { startHarness } from "../harness.mjs";
+import { startHarness } from "../../harness.mjs";
 import { readFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 const old=process.env.OTSUKAI_OLD;
@@ -8,11 +8,11 @@ let stage="old",faultHits=0;
 const t=await startHarness({
   noAnimation:true, newsModal:true,
   transform:(rel,body)=>stage==="old"&&existsSync(join(old,rel))?readFileSync(join(old,rel),"utf8"):body,
-  reject:(path,url)=>{if(stage==="fault"&&path==="/styles.css"&&url.includes("v=170")){faultHits++;return true;}return false;}
+  reject:(path,url)=>{if(stage==="fault"&&path==="/styles.css"&&url.includes("v=171")){faultHits++;return true;}return false;}
 });
 const {page:p,check,ctx,url}=t;
 p.setDefaultTimeout(12000);
-const OLD_NEWS="2026-09-06-batch2", NEW_NEWS="shopping-focus-v170";
+const OLD_NEWS="2026-09-06-batch2", NEW_NEWS="shopping-focus-v171";
 await p.addInitScript(id=>{if(!localStorage.getItem("newsSeenId"))localStorage.setItem("newsSeenId",id);},OLD_NEWS);
 const errs=[];
 p.on("console",m=>{if(m.type()==="error"&&/\[init\]|listener error/.test(m.text()))errs.push(m.text());});
@@ -51,6 +51,7 @@ try{
   await p2.goto(url+"app.html");
   await p2.waitForSelector("#screen-main.active");
   check("new HTML under old SW has matching UI/code",await version(p2)==="otsukai-v169"&&await p2.locator(".shopping-head-nav").count()===1&&await p2.evaluate(()=>typeof setShoppingMode==="function"));
+  check("new UI under old SW hides disabled bulk",await p2.locator("#btn-bulk-float").isDisabled()&&!await p2.locator("#btn-bulk-float").isVisible()&&await p2.locator("#bulk-sheet").evaluate(e=>e.hidden&&e.inert));
   check("versioned CSS effective in mixed stage",await p2.locator("#screen-main").evaluate(el=>getComputedStyle(el).display==="flex"));
   await p2.close();
   await p.bringToFront();
@@ -58,16 +59,17 @@ try{
   await p.click("#btn-apply-update");
   await p.waitForSelector(".shopping-head-nav",{timeout:25000});
   await p.waitForSelector("#screen-main.active");
-  check("button activates v170",await version(p)==="otsukai-v170");
+  check("button activates v171",await version(p)==="otsukai-v171");
   await p.waitForSelector("#news-modal.open",{timeout:12000});
   check("new announcement offered after SW activation",await p.evaluate(id=>NEWS[0].id===id,NEW_NEWS)&&await p.locator("#news-modal-title").innerText()==="買い物リストがもっと見やすくなりました");
   await p.click("#btn-news-modal-later");
-  check("old cache removed after activation",await p.evaluate(async()=>{const k=await caches.keys();return k.includes("otsukai-v170")&&!k.includes("otsukai-v169");}));
-  check("critical shell includes exact versioned scripts",await p.evaluate(async()=>{const c=await caches.open("otsukai-v170");return (await Promise.all(["app.html","styles.css?v=170","app-core.js?v=170","app-requests.js?v=170","app-render.js?v=170","app-init.js?v=170","app-rewards.js?v=170"].map(x=>c.match(x)))).every(Boolean);}));
+  check("old cache removed after activation",await p.evaluate(async()=>{const k=await caches.keys();return k.includes("otsukai-v171")&&!k.includes("otsukai-v169");}));
+  check("critical shell includes exact versioned scripts",await p.evaluate(async()=>{const c=await caches.open("otsukai-v171");return (await Promise.all(["app.html","styles.css?v=171","app-core.js?v=171","app-requests.js?v=171","app-render.js?v=171","app-init.js?v=171","app-rewards.js?v=171"].map(x=>c.match(x)))).every(Boolean);}));
   await ctx.setOffline(true);
   await p.reload({waitUntil:"domcontentloaded"});
   await p.waitForSelector("#screen-main.active");
-  check("offline shell restart displays new nav",await p.locator(".shopping-head-nav").isVisible()&&await version(p)==="otsukai-v170");
+  check("offline shell restart displays new nav",await p.locator(".shopping-head-nav").isVisible()&&await version(p)==="otsukai-v171");
+  check("offline updated UI still hides bulk",await p.locator("#btn-bulk-float").isDisabled()&&!await p.locator("#btn-bulk-float").isVisible()&&await p.locator("#bulk-sheet").evaluate(e=>e.hidden&&e.inert));
   check("new announcement available offline without duplicate modal",await p.evaluate(id=>NEWS[0].id===id&&localStorage.getItem("newsModalShownId")===id,NEW_NEWS)&&!(await p.locator("#news-modal").evaluate(e=>e.classList.contains("open"))));
   check("localStorage survives update and offline restart",await p.evaluate(()=>localStorage.getItem("focusQaMarker")==="retain"));
   await t.shot("sw-new-offline");

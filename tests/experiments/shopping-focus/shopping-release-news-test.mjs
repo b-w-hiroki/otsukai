@@ -1,7 +1,7 @@
 // Candidate UI QA: uses existing local stub and actual news pages, no production network.
 import assert from "node:assert/strict";
-import { startHarness } from "../harness.mjs";
-const ID="shopping-focus-v170", TITLE="買い物リストがもっと見やすくなりました";
+import { startHarness } from "../../harness.mjs";
+const ID="shopping-focus-v171", TITLE="買い物リストがもっと見やすくなりました";
 const FIRST='a.entry[href="./news-item.html?id='+ID+'"]';
 const t=await startHarness({newsModal:true,noAnimation:true});
 const {page:p,ctx,url,check}=t;

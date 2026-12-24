@@ -1,4 +1,4 @@
-import { startHarness } from "../harness.mjs";
+import { startHarness } from "../../harness.mjs";
 const t = await startHarness({noAnimation:true});
 const {page:p,check}=t;
 p.setDefaultTimeout(7000);

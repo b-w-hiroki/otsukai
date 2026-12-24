@@ -229,7 +229,7 @@ function openSheet() {
   resetSheetToAddMode();
   populateAssigneeSelect();
   $("new-continue-wrap").style.display = ""; // 編集・よく買うもの登録では出さない
-  if ($("btn-bulk-float")) $("btn-bulk-float").hidden = false;
+  if ($("btn-bulk-float")) $("btn-bulk-float").hidden = $("btn-bulk-float").disabled;
   $("sheet-add").classList.add("open");
   $("sheet-backdrop").classList.add("open");
   $("btn-add-float").classList.add("open");
@@ -827,6 +827,8 @@ function updateBulkAddButton() {
   btn.textContent = count ? `${count}品をまとめて追加する` : "追加する品を選んでください";
 }
 function openBulkSheet() {
+  // Front-end opt-out: the stored recipes and bulk processing stay intact.
+  if (!$("btn-bulk-float") || $("btn-bulk-float").disabled || $("bulk-sheet")?.hidden || $("bulk-sheet")?.inert) return;
   if (!bulkScopeIsCurrent(captureBulkScope()) || !$("bulk-sheet")) return;
   bulkCategory = "food";
   document.querySelectorAll("#bulk-category .cat-chip").forEach((chip) => {

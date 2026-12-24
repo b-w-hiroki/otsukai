@@ -4,7 +4,9 @@
 // 常備品とストックたっぷりの品は初期未選択、残り少ない品は選択のまま。
 // JSON取り込みでレシピが増え、削除で消える。
 import { startHarness } from "../harness.mjs";
-const t = await startHarness({ noAnimation: true });
+// Only the loopback test response re-enables the dormant UI. Deployed HTML remains disabled.
+const restoreBulkFixture = (rel, text) => rel === "app.html" ? text.replace(/(<button type="button" id="btn-bulk-float"[^>]*?) disabled(?=>)/, "$1").replace('<div id="bulk-sheet" class="sheet" hidden inert>', '<div id="bulk-sheet" class="sheet">') : null;
+const t = await startHarness({ transform: restoreBulkFixture, noAnimation: true });
 const { page, sleep, errs } = t;
 const check = t.check;
 await t.ready();
