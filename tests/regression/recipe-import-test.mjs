@@ -23,7 +23,9 @@ const previewRow = (name) => page.evaluate((n) => {
   };
 }, name);
 
+await page.click("#btn-add-float");
 await page.click("#btn-bulk-float");
+check("主追加シートは閉じ、まとめて追加へ遷移", !(await page.locator("#sheet-add.open").count()));
 await sleep(500);
 await page.click('[data-bulk-mode="recipe"]');
 await sleep(400);
@@ -87,7 +89,9 @@ for (const name of ["しょうゆ", "乾燥わかめ"]) {
 }
 
 // JSON取り込み → 一覧に増える。壊れたJSONは取り込まれない
+await page.click("#btn-add-float");
 await page.click("#btn-bulk-float");
+check("主追加シートは閉じ、まとめて追加へ遷移", !(await page.locator("#sheet-add.open").count()));
 await sleep(500);
 await page.click('[data-bulk-mode="recipe"]');
 await sleep(300);

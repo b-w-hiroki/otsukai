@@ -206,7 +206,7 @@ variantGroup?, variant?, variantLabel?, fixedQty?, mergeName?, gramsPerTbsp?}`�
 
 ## families/{familyId}/points/{uid}
 
-数値のみ。増額は保護者かサーバー（`awardPoints`）経由のみ。本人による書き込みは**減らす方向のみ**
+数値のみ。増額は保護者かサーバー（購入時は `shoppingCommand`）経由のみ。本人による書き込みは**減らす方向のみ**
 許可（ごほうび交換で消費するため）。
 
 ## families/{familyId}/rewards/{id} と rewardLogs/{id}

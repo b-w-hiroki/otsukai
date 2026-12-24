@@ -170,6 +170,7 @@ function resetSheetToAddMode() {
   $("new-cycle-wrap").style.display = "none";
   $("new-cycle-days").value = "";
   $("new-continue-wrap").style.display = "none"; // 「おつかいを追加」モードのときだけ openSheet() が表示する
+  if ($("btn-bulk-float")) $("btn-bulk-float").hidden = true;
   $("new-continue-add").checked = false;
   setMoreFieldsOpen(false);   // 任意項目は閉じた状態から（値のリセットが済んでから要約を更新する）
 }
@@ -228,10 +229,11 @@ function openSheet() {
   resetSheetToAddMode();
   populateAssigneeSelect();
   $("new-continue-wrap").style.display = ""; // 編集・よく買うもの登録では出さない
+  if ($("btn-bulk-float")) $("btn-bulk-float").hidden = false;
   $("sheet-add").classList.add("open");
   $("sheet-backdrop").classList.add("open");
   $("btn-add-float").classList.add("open");
-  setTimeout(() => $("new-name").focus(), 350);
+  setTimeout(() => { if ($("sheet-add")?.classList.contains("open")) $("new-name").focus(); }, 350);
 }
 function closeSheet() {
   $("sheet-add").classList.remove("open");
@@ -900,6 +902,7 @@ async function addBulkRequests() {
 
 function openEditSheet(r) {
   editingRequestId = r.id;
+  if ($("btn-bulk-float")) $("btn-bulk-float").hidden = true;
   populateAssigneeSelect();
   // フィールドに既存値を注入
   $("new-name").value = r.name || "";
@@ -1661,39 +1664,12 @@ function renderShortcuts() {
   renderShortcutsInto(chips, entries, shortcutsEditMode);
   updateShortcutViewToggles();
 }
-function openShortcutSheet() {
-  $("shortcut-sheet").classList.add("open");
-  $("sheet-backdrop").classList.add("open");
-  renderShortcuts();
+// よく買う機能のUIは廃止。過去版の定番データ・ストック・共用イラストは消さない。
+function openShortcutSheet() {}
+function closeShortcutSheet() {}
+async function claimRequest(id,row=state.requests[id]) {
+  return runShoppingCommand("claim",id,row);
 }
-function closeShortcutSheet() {
-  $("shortcut-sheet").classList.remove("open");
-  $("sheet-backdrop").classList.remove("open");
-}
-async function claimRequest(id) {
-  // トランザクションで「open のときだけ」立候補する。
-  // 2人が同時に押しても後から来た方は中断され、担当の上書きと統計の二重加算を防ぐ。
-  try {
-    const res = await familyRef().child("requests/" + id).transaction((cur) => {
-      if (cur === null) return cur;       // まだローカルに無い/削除済み → そのまま
-      if (cur.status !== "open") return;  // 先に誰かが立候補 → 中断
-      return { ...cur, status: "claimed", claimedBy: state.uid, claimedAt: now() };
-    });
-    const after = res.snapshot ? res.snapshot.val() : null;
-    if (!res.committed || !after || after.claimedBy !== state.uid) {
-      if (after && after.claimedBy && after.claimedBy !== state.uid) {
-        showToast(`🙋 ひと足先に${memberName(after.claimedBy)}さんが立候補していました`);
-      }
-      return;
-    }
-    bumpStat("claimedCount");
-  } catch (e) {
-    console.error(e);
-    showToast("⚠️ 立候補できませんでした。通信環境を確認してください");
-  }
-}
-async function unclaimRequest(id) {
-  await dbOp(familyRef().child("requests/" + id).update({
-    status: "open", claimedBy: null, claimedAt: null
-  }), "変更できませんでした");
+async function unclaimRequest(id,row=state.requests[id]) {
+  return runShoppingCommand("unclaim",id,row);
 }

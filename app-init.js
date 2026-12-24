@@ -3,29 +3,14 @@
 // （クラシックスクリプトなのでグローバルスコープを共有。type="module" にはしていない）。
 
 // ===== Tabs =====
-// アクティブなタブの位置に合わせて下部ナビの背景（.bottom-nav-indicator）を滑らせる。
-// タップでもスワイプでも同じ関数を通るので、操作方法によらず同じ動きになる。
-// animate=false は初期表示・リサイズ用（そこからいきなりスライドしてくるのを防ぐ）。
-function positionNavIndicator(tabName, animate) {
-  const btn = document.querySelector('.bottom-nav button[data-tab="' + tabName + '"]');
-  const nav = document.querySelector(".bottom-nav");
-  const indicator = document.querySelector(".bottom-nav-indicator");
-  if (!nav || !indicator) return;
-  indicator.classList.toggle("dragging", !animate);
-  if (!btn || tabName === "requests") {
-    // 下部ナビに対応するボタンが無いタブ（ミッションはトップバー側の
-    // サイドボタンに移した）を表示中は、背景を畳んで何も選ばれていない状態にする。
-    // お買い物（中央の丸ボタン）は独立した見た目なので、スライドする背景の
-    // 対象にしない（同じく畳んだ状態にする）
-    indicator.style.width = "0px";
-    return;
-  }
-  const navRect = nav.getBoundingClientRect();
-  const btnRect = btn.getBoundingClientRect();
-  indicator.style.transform = "translateX(" + (btnRect.left - navRect.left) + "px)";
-  indicator.style.width = btnRect.width + "px";
+// タブ間のスクロール位置は同じアカウント・家族内だけ保持する。
+let shoppingScrolls = {}, shoppingScrollScope = null;
+function resetShoppingScroll() {
+  shoppingScrolls = {};
+  shoppingScrollScope = null;
+  const scroll = $("shopping-scroll");
+  if (scroll) scroll.scrollTop = 0;
 }
-
 // タブごとのフローティングボタン列（[data-tab] を持つ .shortcut-float-wrap）は、
 // 対応するタブを表示中だけ出す。ミッションはさらに保護者かつ「🎯ミッション」
 // サブタブ表示中に限る（子どもは作れない・他のサブタブでは文脈と合わないため）。
@@ -40,134 +25,70 @@ function updateFloatWraps() {
     wrap.style.display = show ? "flex" : "none";
   });
 }
-// ボタンクリックとスワイプ（下の initTabSwipe）の両方から呼ぶ共通処理。
+// スクロールは内容ペインだけ。左右スワイプでの画面切替は廃止。
 function switchTab(t) {
-  document.querySelectorAll(".bottom-nav button[data-tab]").forEach((b) => b.classList.toggle("active", b.dataset.tab === t));
+  if (!["requests", "stock", "settings", "missions"].includes(t)) return;
+  const scroll = $("shopping-scroll");
+  const scope = JSON.stringify([state.uid, state.familyId]);
+  if (shoppingScrollScope !== scope) {
+    shoppingScrolls = {};
+    shoppingScrollScope = scope;
+  } else if (scroll) shoppingScrolls[state.activeTab] = scroll.scrollTop;
   state.activeTab = t;
-  positionNavIndicator(t, true);
-  document.querySelectorAll(".tab").forEach((x) => x.classList.remove("active"));
+  $("screen-main").dataset.shoppingTab = t;
+  $("shopping-more").open = false;
+  document.querySelectorAll(".shopping-head-nav button[data-tab], #btn-missions-nav").forEach(b => {
+    b.classList.toggle("active", b.dataset.tab === t);
+    if (b.dataset.tab === t) b.setAttribute("aria-current", "page");
+    else b.removeAttribute("aria-current");
+  });
+  document.querySelectorAll(".tab").forEach(x => x.classList.remove("active"));
   $("tab-" + t).classList.add("active");
   closeSheet();
   closeStockSheet();
   closeMissionSheet();
   closeExpenseSheet();
-  closeShortcutSheet();
   updateFloatWraps();
   renderBadge();
   renderStockBadge();
   renderMissionBadge();
-  // スクロールを最上部へ。モバイルの描画タイミング差で同期実行だけだと
-  // 効かない場合があるため、次フレームでも再実行する。
-  const scrollTop = () => {
-    window.scrollTo(0, 0);
-    document.documentElement.scrollTop = 0;
-    document.body.scrollTop = 0;
-  };
-  scrollTop();
-  requestAnimationFrame(scrollTop);
+  if (scroll) scroll.scrollTop = shoppingScrolls[t] || 0;
 }
 function wireTabs() {
-  document.querySelectorAll(".bottom-nav button[data-tab]").forEach((btn) => {
+  document.querySelectorAll(".shopping-head-nav button[data-tab]").forEach(btn => {
     btn.addEventListener("click", () => switchTab(btn.dataset.tab));
   });
-  // ミッションはコア機能ではないため下部ナビから外し、トップバーのサイドボタンにした
-  // （下部ナビのタブ切替と違って .active 表示や左右スワイプの対象にはしない）。
   $("btn-missions-nav").addEventListener("click", () => switchTab("missions"));
-  // 初期位置合わせ（フォント読み込み等での実測ズレを避けるため次フレームで）。
-  // リサイズ・画面回転でもボタン位置がずれるので追従させる（アニメーションなし）。
-  requestAnimationFrame(() => positionNavIndicator(state.activeTab, false));
-  window.addEventListener("resize", () => positionNavIndicator(state.activeTab, false));
+  $("shopping-all").addEventListener("click", () => setShoppingMode(false));
+  $("shopping-own").addEventListener("click", () => setShoppingMode(true));
+  document.addEventListener("click", e => {
+    if (!e.target.closest("#shopping-more")) $("shopping-more").open = false;
+  });
+  document.addEventListener("keydown", e => {
+    if (e.key === "Escape" && $("shopping-more").open) {
+      $("shopping-more").open = false;
+      $("shopping-more").querySelector("summary").focus();
+    }
+  });
+  const closeMore = () => { $("shopping-more").open = false; };
+  $("btn-news").addEventListener("click", closeMore);
+  $("btn-howto").addEventListener("click", closeMore);
+  const refill = $("shopping-refill"), suggest = $("suggest-section");
+  const update = () => {
+    const count = Number(suggest.querySelector(".lowstock-count")?.textContent || 0);
+    refill.hidden = !(count > 0);
+    $("shopping-refill-count").textContent = count > 0 ? count + "品" : "";
+  };
+  new MutationObserver(update).observe(suggest, { subtree: true, childList: true, characterData: true });
+  update();
 }
-
-// ===== ページ内タブ: 左右スワイプで切り替え =====
-// 下部ナビと同じ並び順（ストック→お買い物→設定）でスワイプする。
-// よく買うもの・支出はタブを廃止した（買い物ページのシート／プレイヤー情報シートに
-// 一本化）ため対象外。ミッションもトップバーのサイドボタン経由のみで対象外。
-// 端まで来たら折り返さない（そこで指を離しても何も起きない）。
-const SWIPE_TAB_ORDER = ["stock", "requests", "settings"];
-const TAB_SWIPE_THRESHOLD = 60;
-// シート/写真拡大/使い方モーダルが開いている間は、そちらの操作を
-// 邪魔しないようスワイプでのタブ切替を止める（引っ張って更新の ptrBlocked と同じ考え方）。
+// 更新モーダルの既存ガード。タブスワイプを廃止しても維持する。
 function tabSwipeBlocked() {
   return !!document.querySelector(".sheet.open") ||
-    (document.getElementById("howto-modal") || {}).classList?.contains("open") ||
-    (document.getElementById("photo-viewer") || {}).classList?.contains("open") ||
-    !document.getElementById("screen-main").classList.contains("active");
-}
-// スワイプ中、指の動きに合わせて下部ナビの背景を今のタブ→隣のタブへ少しずつ寄せる
-// （＝「フッターがスライドする」操作感）。指を離したときに閾値未満なら元の位置へ戻す。
-function updateNavIndicatorDrag(dx) {
-  const idx = SWIPE_TAB_ORDER.indexOf(state.activeTab);
-  if (idx === -1) return;
-  const targetIdx = dx < 0 ? idx + 1 : idx - 1;
-  if (targetIdx < 0 || targetIdx >= SWIPE_TAB_ORDER.length) {
-    positionNavIndicator(state.activeTab, false); // 端では動かさない
-    return;
-  }
-  if (state.activeTab === "requests" || SWIPE_TAB_ORDER[targetIdx] === "requests") {
-    // お買い物（中央の丸ボタン）が絡むスワイプは、独立した見た目なので
-    // スライドする背景を追従させない（畳んだまま）
-    positionNavIndicator(state.activeTab, false);
-    return;
-  }
-  const homeBtn = document.querySelector('.bottom-nav button[data-tab="' + state.activeTab + '"]');
-  const targetBtn = document.querySelector('.bottom-nav button[data-tab="' + SWIPE_TAB_ORDER[targetIdx] + '"]');
-  const nav = document.querySelector(".bottom-nav");
-  const indicator = document.querySelector(".bottom-nav-indicator");
-  if (!homeBtn || !targetBtn || !nav || !indicator) return;
-  const navRect = nav.getBoundingClientRect();
-  const homeRect = homeBtn.getBoundingClientRect();
-  const targetRect = targetBtn.getBoundingClientRect();
-  const progress = Math.min(1, Math.abs(dx) / TAB_SWIPE_THRESHOLD);
-  const x = homeRect.left + (targetRect.left - homeRect.left) * progress - navRect.left;
-  const w = homeRect.width + (targetRect.width - homeRect.width) * progress;
-  indicator.classList.add("dragging");
-  indicator.style.transform = "translateX(" + x + "px)";
-  indicator.style.width = w + "px";
-}
-function initTabSwipe() {
-  const app = document.querySelector(".app");
-  if (!app) return;
-  let startX = null, startY = null, swiping = false;
-
-  app.addEventListener("touchstart", (e) => {
-    if (tabSwipeBlocked() || e.touches.length !== 1) { startX = null; return; }
-    startX = e.touches[0].clientX;
-    startY = e.touches[0].clientY;
-    swiping = false;
-  }, { passive: true });
-
-  app.addEventListener("touchmove", (e) => {
-    if (startX === null) return;
-    const dx = e.touches[0].clientX - startX;
-    const dy = e.touches[0].clientY - startY;
-    if (!swiping) {
-      // 縦方向の動きの方が大きいときは、通常の縦スクロールに譲る
-      if (Math.abs(dy) > Math.abs(dx)) { startX = null; return; }
-      if (Math.abs(dx) > 10) swiping = true;
-    }
-    if (swiping) {
-      // touch-action: pan-y だけでは、指を置いた場所がボタン要素（ストックの
-      // 丸レベルボタン等、touch-action: manipulation 指定あり）だと端末によって
-      // 横方向のネイティブ処理に負けることがあったため、横スワイプと判定した
-      // 後は明示的に preventDefault してJS側の制御を確定させる
-      // （touchmove を passive:false にしているのはこのため）。
-      e.preventDefault();
-      updateNavIndicatorDrag(dx);
-    }
-  }, { passive: false });
-
-  app.addEventListener("touchend", (e) => {
-    if (startX === null || !swiping) { startX = null; return; }
-    const dx = e.changedTouches[0].clientX - startX;
-    startX = null;
-    if (Math.abs(dx) < TAB_SWIPE_THRESHOLD) { positionNavIndicator(state.activeTab, true); return; }
-    const idx = SWIPE_TAB_ORDER.indexOf(state.activeTab);
-    if (idx === -1) { positionNavIndicator(state.activeTab, true); return; }
-    const nextIdx = dx < 0 ? idx + 1 : idx - 1; // 左にスワイプ→次のタブへ
-    if (nextIdx < 0 || nextIdx >= SWIPE_TAB_ORDER.length) { positionNavIndicator(state.activeTab, true); return; }
-    switchTab(SWIPE_TAB_ORDER[nextIdx]); // インジケーターの最終位置合わせも中で行う
-  }, { passive: true });
+    $("howto-modal").classList.contains("open") ||
+    $("photo-viewer").classList.contains("open") ||
+    $("shopping-more").open ||
+    !$("screen-main").classList.contains("active");
 }
 
 // ===== 設定タブ: 各カードをアコーディオンに（長いスクロールを避ける） =====
@@ -218,14 +139,14 @@ const ONBOARDING_STEPS = [
   },
   {
     mode: "spot",
-    target: () => document.querySelector('.bottom-nav button[data-tab="stock"]'),
+    target: () => document.querySelector('.shopping-head-nav button[data-tab="stock"]'),
     title: "ストックで切れ忘れ防止",
     text: "家にある在庫を記録しておくと、「そろそろ切れるかも」を自動でお知らせします。",
   },
   {
     mode: "spot",
-    target: () => $("btn-missions-nav"),
-    title: "ミッションでお手伝い",
+    target: () => $("shopping-more").querySelector("summary"),
+    title: "その他メニューからミッション",
     text: "お手伝いをミッション化。クリアするとポイント＆ごほうびと交換できます。",
   },
   { mode: "card" }, // 4: ホーム画面に追加
@@ -357,6 +278,7 @@ function positionSpotlight(target) {
 function advanceFromSpotlight() {
   hideOnboardingSpotlight();
   if (onboardingStep >= ONBOARDING_STEPS.length - 1) { finishOnboarding(); return; }
+  $("shopping-more").open = false;
   const nextIndex = onboardingStep + 1;
   const waitForCalm = () => {
     if (document.querySelector(".sheet.open")) { setTimeout(waitForCalm, 300); return; }
@@ -478,22 +400,8 @@ function wireGlobalEvents() {
   $("btn-stock-register").addEventListener("click", openStockSheet);
   $("btn-mission-register").addEventListener("click", openMissionSheet);
   $("btn-sheet-close").addEventListener("click", closeSheet);
-  $("sheet-backdrop").addEventListener("click", () => { closeSheet(); if (typeof closeBulkSheet === "function") closeBulkSheet(); closeStockSheet(); closeMissionSheet(); closePlayerSheet(); closeStockDetail(); closeHistorySheet(); closeFamilySheet(); closeMissionHistorySheet(); closeExpenseSheet(); closeShortcutSheet(); });
-  $("btn-add-request").addEventListener("click", () => { if (editingRequestId) updateRequest(); else if (editingShortcutId) updateShortcut(); else if (shortcutMode) addShortcutFromSheet(); else addRequest(); });
-  $("btn-shortcut-edit").addEventListener("click", () => {
-    shortcutsEditMode = !shortcutsEditMode;
-    renderShortcuts();
-  });
-  // 買い物ページから「よく買うもの」を開く導線（下部タブを廃止し、ここに一本化した）
-  $("btn-shortcut-toggle").addEventListener("click", openShortcutSheet);
-  $("btn-shortcut-sheet-close").addEventListener("click", closeShortcutSheet);
-  // シートを閉じてから登録シートを開く（DOM順で sheet-add がこのシートより手前にあり、
-  // 開いたままだと登録シートが背面に隠れて操作できないため）
-  $("btn-shortcut-register").addEventListener("click", () => {
-    closeShortcutSheet();
-    openShortcutRegisterSheet();
-  });
-  wireShortcutViewToggles();
+  $("sheet-backdrop").addEventListener("click", () => { closeSheet(); if (typeof closeBulkSheet === 'function') closeBulkSheet(); closeStockSheet(); closeMissionSheet(); closePlayerSheet(); closeStockDetail(); closeHistorySheet(); closeFamilySheet(); closeMissionHistorySheet(); closeExpenseSheet(); });
+  $("btn-add-request").addEventListener("click", () => { if (editingRequestId) updateRequest(); else addRequest(); });
   // 履歴は買い物ページのフロート列から外した（プレイヤー情報シートの
   // 「🛒買い物履歴」から引き続き開ける）。空いた枠は追加ボタンにした
   $("btn-add-float").addEventListener("click", openSheet);
@@ -507,7 +415,17 @@ function wireGlobalEvents() {
     "bulk-preview", "btn-bulk-add", "recipe-list", "btn-recipe-import",
     "bulk-sheet", "bulk-paste-section", "bulk-recipe-section"
   ].every(id => $(id))) {
-    $("btn-bulk-float").addEventListener("click", openBulkSheet);
+    $("btn-bulk-float").addEventListener("click", () => {
+      if ($("sheet-add")?.classList.contains("open")) {
+        if (editingRequestId || addingRequest) return;
+        const draft = $("new-name").value.trim() || selectedCategory || selectedDestination ||
+          pendingReqPhoto || existingReqPhotoUrl || $("new-urgent").checked ||
+          $("new-diff").value !== "normal" || $("new-continue-add").checked || hasOptionalFieldValues();
+        if (draft && !confirm("入力途中の1品を破棄して、まとめて追加へ切り替えますか？")) return;
+        closeSheet();
+      }
+      openBulkSheet();
+    });
     $("btn-bulk-close").addEventListener("click", closeBulkSheet);
     $("bulk-text").addEventListener("input", () => {
       bulkItems = parseBulkImportText($("bulk-text").value);
@@ -638,14 +556,6 @@ function wireGlobalEvents() {
     closeIconPicker();
     if (cb) cb();
   });
-  // よく買うもの: 編集モードでカードの写真をタップしたときの差し替え
-  $("shortcut-photo-replace-input").addEventListener("change", (e) => {
-    const file = e.target.files[0];
-    e.target.value = ""; // 同じファイルを続けて選べるようにリセット
-    if (!file || !shortcutPhotoTargetId) return;
-    replaceShortcutPhoto(shortcutPhotoTargetId, file);
-    shortcutPhotoTargetId = null;
-  });
   $("btn-photo-viewer-close").addEventListener("click", closePhotoViewer);
   $("photo-viewer").addEventListener("click", (e) => {
     if (e.target === $("photo-viewer")) closePhotoViewer();
@@ -664,7 +574,7 @@ function wireGlobalEvents() {
   $("btn-force-signout").addEventListener("click", forceSignOut);
   $("btn-apply-update").addEventListener("click", applyUpdate);
   initPullToRefresh();
-  initTabSwipe();
+  // ページ内タブの横スワイプは使わない。
   showAppVersion();
   // ホーム画面ショートカット（?action=add）から起動されたら追加シートを開く
   if (new URLSearchParams(location.search).get("action") === "add") {
@@ -674,9 +584,8 @@ function wireGlobalEvents() {
   $("btn-add-reminder-time").addEventListener("click", addReminderTime);
   $("reminder-time-input").addEventListener("keydown", (e) => { if (e.key === "Enter") addReminderTime(); });
   initPushOnLoad();
-  // Enter キーも追加ボタンと同じ分岐（shortcutMode を無視すると⭐登録シートで
-  // 本物の依頼が作られてしまうバグがあった）
-  $("new-name").addEventListener("keydown", (e) => { if (e.key === "Enter") { if (editingRequestId) updateRequest(); else if (editingShortcutId) updateShortcut(); else if (shortcutMode) addShortcutFromSheet(); else addRequest(); } });
+  // Enter キーも追加ボタンと同じ分岐。
+  $("new-name").addEventListener("keydown", (e) => { if (e.key === "Enter") { if (editingRequestId) updateRequest(); else addRequest(); } });
   $("auth-password").addEventListener("keydown", (e) => { if (e.key === "Enter") submitAuthForm(); });
   document.addEventListener("keydown", (e) => {
     if (e.key !== "Escape") return;
@@ -688,7 +597,6 @@ function wireGlobalEvents() {
     closeHowto();
     closeHistorySheet();
     closeExpenseSheet();
-    closeShortcutSheet();
   });
   $("btn-stock-sheet-close").addEventListener("click", closeStockSheet);
   $("btn-add-stock").addEventListener("click", addStock);
@@ -914,7 +822,7 @@ function showAppVersion() {
 let ptrStartY = null, ptrPulling = false, ptrRefreshing = false;
 
 function atPageTop() {
-  return (window.scrollY || document.documentElement.scrollTop || 0) <= 0;
+  return ($("shopping-scroll")?.scrollTop || 0) <= 0;
 }
 // シートが開いている間は無効（そちらのスクロールを邪魔しないため）
 function ptrBlocked() {
@@ -953,7 +861,7 @@ async function doPullRefresh() {
 function initPullToRefresh() {
   const THRESHOLD = 70;
   document.addEventListener("touchstart", (e) => {
-    if (ptrRefreshing || ptrBlocked() || !atPageTop() || e.touches.length !== 1) { ptrStartY = null; return; }
+    if (ptrRefreshing || ptrBlocked() || !e.target.closest("#shopping-scroll") || !atPageTop() || e.touches.length !== 1) { ptrStartY = null; return; }
     ptrStartY = e.touches[0].clientY;
     ptrPulling = false;
   }, { passive: true });

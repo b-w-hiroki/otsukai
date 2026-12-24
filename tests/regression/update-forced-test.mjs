@@ -8,6 +8,7 @@ let APP_MARKER = "OLD";
 const t = await startHarness({
   transform: (rel, text) => {
     if (rel === "sw.js") return text.replace(/const CACHE = "otsukai-[^"]+"/, `const CACHE = "otsukai-${SW_VERSION}"`);
+    if (rel === "app.html") return text.replace(/\?v=170(?=")/g, "?v="+SW_VERSION.slice(1));
     if (rel === "app-init.js") return text + `\n// build-marker: ${APP_MARKER}\nself.__BUILD='${APP_MARKER}';\n`;
     return null;
   },
