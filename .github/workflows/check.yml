@@ -20,6 +20,9 @@ jobs:
             node --check "$f"
           done
 
+      - name: レシピのセッション境界・一括追加の合成検査
+        run: node tests/recipe-session-scope.cjs
+
       - name: HTML インラインスクリプトの構文チェック（app.html / index.html / contact.html）
         run: |
           node -e '

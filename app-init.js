@@ -478,7 +478,7 @@ function wireGlobalEvents() {
   $("btn-stock-register").addEventListener("click", openStockSheet);
   $("btn-mission-register").addEventListener("click", openMissionSheet);
   $("btn-sheet-close").addEventListener("click", closeSheet);
-  $("sheet-backdrop").addEventListener("click", () => { closeSheet(); closeBulkSheet(); closeStockSheet(); closeMissionSheet(); closePlayerSheet(); closeStockDetail(); closeHistorySheet(); closeFamilySheet(); closeMissionHistorySheet(); closeExpenseSheet(); closeShortcutSheet(); });
+  $("sheet-backdrop").addEventListener("click", () => { closeSheet(); if (typeof closeBulkSheet === "function") closeBulkSheet(); closeStockSheet(); closeMissionSheet(); closePlayerSheet(); closeStockDetail(); closeHistorySheet(); closeFamilySheet(); closeMissionHistorySheet(); closeExpenseSheet(); closeShortcutSheet(); });
   $("btn-add-request").addEventListener("click", () => { if (editingRequestId) updateRequest(); else if (editingShortcutId) updateShortcut(); else if (shortcutMode) addShortcutFromSheet(); else addRequest(); });
   $("btn-shortcut-edit").addEventListener("click", () => {
     shortcutsEditMode = !shortcutsEditMode;
@@ -500,73 +500,81 @@ function wireGlobalEvents() {
   // まとめて追加（貼り付け取り込み）: 貼るたびにプレビューを作り直す。
   // プレビュー内のチェック・品名・メモ編集は再描画せず状態だけ更新する
   // （入力中にフォーカスが飛ばないようにするため）。
-  $("btn-bulk-float").addEventListener("click", openBulkSheet);
-  $("btn-bulk-close").addEventListener("click", closeBulkSheet);
-  $("bulk-text").addEventListener("input", () => {
-    bulkItems = parseBulkImportText($("bulk-text").value);
-    renderBulkPreview();
-  });
-  $("bulk-category").addEventListener("click", (e) => {
-    const chip = e.target.closest(".cat-chip");
-    if (!chip) return;
-    bulkCategory = chip.dataset.cat;
-    document.querySelectorAll("#bulk-category .cat-chip").forEach((c) =>
-      c.classList.toggle("selected", c === chip));
-  });
-  $("bulk-preview").addEventListener("change", (e) => {
-    const idx = e.target.dataset.bulkCheck;
-    if (idx === undefined) return;
-    bulkItems[Number(idx)].selected = e.target.checked;
-    updateBulkAddButton();
-  });
-  $("bulk-preview").addEventListener("input", (e) => {
-    if (e.target.dataset.bulkName !== undefined) {
-      bulkItems[Number(e.target.dataset.bulkName)].name = e.target.value;
+  // During PWA updates old HTML and new JS (or the reverse) can coexist.
+  // Skip only the new feature if either its DOM or implementation is absent.
+  if (typeof openBulkSheet === "function" && typeof familyListenerEpoch === "number" && [
+    "btn-bulk-float", "btn-bulk-close", "bulk-text", "bulk-category",
+    "bulk-preview", "btn-bulk-add", "recipe-list", "btn-recipe-import",
+    "bulk-sheet", "bulk-paste-section", "bulk-recipe-section"
+  ].every(id => $(id))) {
+    $("btn-bulk-float").addEventListener("click", openBulkSheet);
+    $("btn-bulk-close").addEventListener("click", closeBulkSheet);
+    $("bulk-text").addEventListener("input", () => {
+      bulkItems = parseBulkImportText($("bulk-text").value);
+      renderBulkPreview();
+    });
+    $("bulk-category").addEventListener("click", (e) => {
+      const chip = e.target.closest(".cat-chip");
+      if (!chip) return;
+      bulkCategory = chip.dataset.cat;
+      document.querySelectorAll("#bulk-category .cat-chip").forEach((c) =>
+        c.classList.toggle("selected", c === chip));
+    });
+    $("bulk-preview").addEventListener("change", (e) => {
+      const idx = e.target.dataset.bulkCheck;
+      if (idx === undefined) return;
+      bulkItems[Number(idx)].selected = e.target.checked;
       updateBulkAddButton();
-    } else if (e.target.dataset.bulkMemo !== undefined) {
-      bulkItems[Number(e.target.dataset.bulkMemo)].memo = e.target.value;
-    }
-  });
-  $("btn-bulk-add").addEventListener("click", addBulkRequests);
-  // 家族限定レシピ: 貼り付け／レシピ切替、選択・人数・置換・任意グループ、
-  // JSON取り込みと削除。選択が変わるたびに材料を生成し直してプレビューへ流す。
-  document.querySelectorAll(".bulk-mode-btn").forEach((btn) =>
-    btn.addEventListener("click", () => setBulkMode(btn.dataset.bulkMode)));
-  $("recipe-list").addEventListener("change", (e) => {
-    const t = e.target;
-    if (t.dataset.recipeOn !== undefined) {
-      const recipe = (state.recipes || {})[t.dataset.recipeOn];
-      if (recipe) ensureRecipeSelection(t.dataset.recipeOn, recipe).on = t.checked;
-    } else if (t.dataset.recipeVariant !== undefined) {
-      const [id, group] = t.dataset.recipeVariant.split(":");
-      const recipe = (state.recipes || {})[id];
-      if (recipe) ensureRecipeSelection(id, recipe).variants[group] = t.value;
-    } else if (t.dataset.recipeGroup !== undefined) {
-      const sep = t.dataset.recipeGroup.indexOf(":");
-      const id = t.dataset.recipeGroup.slice(0, sep);
-      const group = decodeURIComponent(t.dataset.recipeGroup.slice(sep + 1));
-      const recipe = (state.recipes || {})[id];
-      if (recipe) ensureRecipeSelection(id, recipe).groups[group] = t.checked;
-    } else return;
-    renderRecipeList();
-    regenerateBulkFromRecipes();
-  });
-  $("recipe-list").addEventListener("click", (e) => {
-    const stepBtn = e.target.closest("[data-recipe-step]");
-    if (stepBtn) {
-      const [id, delta] = stepBtn.dataset.recipeStep.split(":");
-      const recipe = (state.recipes || {})[id];
-      if (!recipe) return;
-      const sel = ensureRecipeSelection(id, recipe);
-      sel.servings = Math.min(24, Math.max(0.5, sel.servings + Number(delta)));
+    });
+    $("bulk-preview").addEventListener("input", (e) => {
+      if (e.target.dataset.bulkName !== undefined) {
+        bulkItems[Number(e.target.dataset.bulkName)].name = e.target.value;
+        updateBulkAddButton();
+      } else if (e.target.dataset.bulkMemo !== undefined) {
+        bulkItems[Number(e.target.dataset.bulkMemo)].memo = e.target.value;
+      }
+    });
+    $("btn-bulk-add").addEventListener("click", addBulkRequests);
+    // 家族限定レシピ: 貼り付け／レシピ切替、選択・人数・置換・任意グループ、
+    // JSON取り込みと削除。選択が変わるたびに材料を生成し直してプレビューへ流す。
+    document.querySelectorAll(".bulk-mode-btn").forEach((btn) =>
+      btn.addEventListener("click", () => setBulkMode(btn.dataset.bulkMode)));
+    $("recipe-list").addEventListener("change", (e) => {
+      const t = e.target;
+      if (t.dataset.recipeOn !== undefined) {
+        const recipe = (state.recipes || {})[t.dataset.recipeOn];
+        if (recipe) ensureRecipeSelection(t.dataset.recipeOn, recipe).on = t.checked;
+      } else if (t.dataset.recipeVariant !== undefined) {
+        const [id, group] = t.dataset.recipeVariant.split(":");
+        const recipe = (state.recipes || {})[id];
+        if (recipe) ensureRecipeSelection(id, recipe).variants[group] = t.value;
+      } else if (t.dataset.recipeGroup !== undefined) {
+        const sep = t.dataset.recipeGroup.indexOf(":");
+        const id = t.dataset.recipeGroup.slice(0, sep);
+        const group = decodeURIComponent(t.dataset.recipeGroup.slice(sep + 1));
+        const recipe = (state.recipes || {})[id];
+        if (recipe) ensureRecipeSelection(id, recipe).groups[group] = t.checked;
+      } else return;
       renderRecipeList();
       regenerateBulkFromRecipes();
-      return;
-    }
-    const deleteBtn = e.target.closest("[data-recipe-delete]");
-    if (deleteBtn) deleteRecipe(deleteBtn.dataset.recipeDelete);
-  });
-  $("btn-recipe-import").addEventListener("click", importRecipes);
+    });
+    $("recipe-list").addEventListener("click", (e) => {
+      const stepBtn = e.target.closest("[data-recipe-step]");
+      if (stepBtn) {
+        const [id, delta] = stepBtn.dataset.recipeStep.split(":");
+        const recipe = (state.recipes || {})[id];
+        if (!recipe) return;
+        const sel = ensureRecipeSelection(id, recipe);
+        sel.servings = Math.min(24, Math.max(0.5, sel.servings + Number(delta)));
+        renderRecipeList();
+        regenerateBulkFromRecipes();
+        return;
+      }
+      const deleteBtn = e.target.closest("[data-recipe-delete]");
+      if (deleteBtn) deleteRecipe(deleteBtn.dataset.recipeDelete);
+    });
+    $("btn-recipe-import").addEventListener("click", importRecipes);
+  }
   $("btn-update-profile").addEventListener("click", updateProfileFromSettings);
   $("btn-logout").addEventListener("click", signOut);
   // btn-open-expense-sheet はプレイヤー情報シートの中身として毎回作り直されるため、
@@ -673,7 +681,7 @@ function wireGlobalEvents() {
   document.addEventListener("keydown", (e) => {
     if (e.key !== "Escape") return;
     closeSheet();
-    closeBulkSheet();
+    if (typeof closeBulkSheet === "function") closeBulkSheet();
     closeStockSheet();
     closeMissionSheet();
     closeStockDetail();
