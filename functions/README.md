@@ -156,6 +156,7 @@ firebase functions:log --only shoppingReminder
 
 ## メモ / 調整ポイント
 
+- 通知タップの遷移は FCM worker のスクリプトURLと同じディレクトリのアプリ本体に固定する（通知ペイロードのURLは遷移に使用しない）。既に開いているアプリと完全一致するWindowClientだけをフォーカスし、該当しない場合は同じアプリ本体を開く。独自クリックハンドラをFCM SDK読込前に登録して後続のSDKクリック処理に伝播させない（[Firebase公式](https://firebase.google.com/docs/cloud-messaging/web/receive-messages)）。通知送信側・集約・トークン管理に変更なし。
 - 通知時刻は **家族で共有**（`families/{id}/reminderTimes`）。各メンバーが「通知をオン」にすると、その端末トークンが家族の `pushTokens` に登録され、設定時刻に届きます。
 - 通知を受け取りたくないメンバーは、アプリの設定 → 通知 → 「通知をオフにする」で**端末単位**で止められます（家族の設定時刻には影響しません）。
 - リマインドは5分ごとの起動（直近5分窓をまとめて判定）で、アプリ側の時刻入力も5分きざみに丸めています。
