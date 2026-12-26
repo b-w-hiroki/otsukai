@@ -23,8 +23,9 @@ function fixture(scope, script, windows = [], { matchFails = false, openFails = 
         assert.equal(options.includeUncontrolled, true);
         log.push("match");
         if (matchFails) throw new Error("enumeration failed");
-        return windows.map(({url, id, fail, noFocus}) => ({
+        return windows.map(({url, id, fail, noFocus,frameType="top-level",noFrameType}) => ({
           url,
+          ...(noFrameType ? {} : {frameType}),
           ...(noFocus ? {} : {focus: async () => {
             log.push("focus:"+id);
             if (fail) throw new Error("window closed");
@@ -114,6 +115,36 @@ for (const [scope, script] of [
     fx("actual app still focused from dedicated scope", [{url:scopeApp,id:"scope-app"},app],
       {url:scopeApp}, ["focus:app"]);
   }
+  fx("manifest shortcut existing app", [guideClient,{url:target+"?action=add",id:"shortcut"}],
+    {url:"https://bad.example.invalid/"},
+    ["focus:shortcut"]);
+  fx("maintenance timestamp existing app", [guideClient,{url:target+"?fresh=1798272345000",id:"fresh"}],
+    {url:guide}, ["focus:fresh"]);
+  fx("known query focus failure opens unqueried canonical", [{url:target+"?action=add",id:"shortcut",fail:true}],
+    {url:target+"?action=add"}, ["focus:shortcut","open:"+target]);
+  for (const suffix of [
+    "?action=other","?action=add&action=add","?action=add&fresh=1",
+    "?fresh=1&action=add","?fresh=1&fresh=2","?fresh=1&other=x",
+    "?action=add&other=x","?fresh=-1","?fresh=1.5","?fresh=",
+    "?fresh=NaN","?fresh=1x","?fresh=%31","?%61ction=add",
+    "?action=add#fragment","?fresh=1#","?","#"
+  ]) {
+    fx("reject unknown or ambiguous client suffix "+suffix,
+      [{url:target+suffix,id:"other"},guideClient], {},
+      ["open:"+target]);
+  }
+  fx("canonical nested iframe is not an app window",
+     [{url:target,id:"nested",frameType:"nested"},guideClient], {}, ["open:"+target]);
+  fx("nested iframe ignored while top-level app exists",
+     [{url:target,id:"nested",frameType:"nested"},app], {}, ["focus:app"]);
+  fx("auxiliary app window allowed",
+     [{url:target,id:"popup",frameType:"auxiliary"}], {}, ["focus:popup"]);
+  fx("missing frameType fail closed to canonical open",
+     [{url:target,id:"unknown",noFrameType:true}], {}, ["open:"+target]);
+  fx("none frameType fails closed",
+     [{url:target,id:"none",frameType:"none"}], {}, ["open:"+target]);
+  fx("unrecognized frameType fails closed",
+     [{url:target,id:"unknown",frameType:"unknown"}], {}, ["open:"+target]);
   fx("exact target without focus", [{...app,noFocus:true},guideClient], {}, ["open:"+target]);
   fx("focus failure falls back to another app", [
     {...app,id:"closed",fail:true},guideClient,app

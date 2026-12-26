@@ -7,6 +7,17 @@
 // FCM SDK の通知クリック処理より先に登録し、別のタブやURLを開かせない。
 const APP_URL = new URL("./app.html", self.location.href).href;
 
+// Existing application entry points: manifest shortcut and maintenance refresh/sign-out.
+// Match window identity only; opening a new window always uses APP_URL.
+function isShoppingWindow(value) {
+  let url;
+  try { url = new URL(value); } catch (_) { return false; }
+  const app = new URL(APP_URL);
+  if (url.origin !== app.origin || url.pathname !== app.pathname ||
+      url.username || url.password || url.href.includes("#")) return false;
+  return url.href === APP_URL || url.search === "?action=add" || /^\?fresh=[0-9]+$/.test(url.search);
+}
+
 async function openShoppingApp() {
   let clients = [];
   try {
@@ -15,7 +26,10 @@ async function openShoppingApp() {
     // 列挙できない場合も、通知が指定したURLへは遷移しない。
   }
   for (const client of clients) {
-    if (client.url !== APP_URL || typeof client.focus !== "function") continue;
+    // An iframe can be a WindowClient even with the canonical URL.
+    // If frameType is unavailable, open a new canonical app rather than focusing an unknown frame.
+    if (client.frameType !== "top-level" && client.frameType !== "auxiliary") continue;
+    if (!isShoppingWindow(client.url) || typeof client.focus !== "function") continue;
     try {
       await client.focus();
       return;

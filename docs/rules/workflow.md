@@ -62,7 +62,7 @@ node tests/regression/bughunt.mjs # 1本だけ
 | `direct-entry-hide-test` | デフォルトUIで入口・シート非表示、操作拒否・フォーカス抑止、通常追加・保存済みレシピ保持 |
 | `features-test` | 主要導線の通し |
 
-FCM workerの通知タップ遷移は独立の合成検査（node --test tests/notification-routing.cjs）で確認する。ルートとサブパス、将来の専用scope、誤った画面・外部URL・SDK後続クリック・障害時の遷移をスタブで検査する。現行42本のUI回帰とは別で、実機の通知受信・タップ先の検収を代替しない。
+FCM workerの通知タップ遷移は独立の合成検査（node --test tests/notification-routing.cjs）で確認する。ルートとサブパス、将来の専用scope、既知クエリと未知/重複クエリ・iframe・誤った画面・外部URL・SDK後続クリック・障害時の遷移をスタブで検査する。現行42本のUI回帰とは別で、実機の通知受信・タップ先の検収を代替しない。
 
 旧ショートカット・横スワイプ専用6本は `tests/retired-v166/` に保存。現行42本の合格数には含めない。
 
