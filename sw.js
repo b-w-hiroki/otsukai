@@ -1,35 +1,35 @@
 // おうちのおつかい — Service Worker
-// ・ナビゲーションはネットワーク優先（オンライン時は常に最新）、オフライン時のみキャッシュを返す。
+// ・アプリ本体は起動中の世代のキャッシュを優先。他のページはネットワーク優先。
 // ・Firebase SDK（gstatic.com）や設定・アイコンなどの静的アセットはプリキャッシュし、
 //   キャッシュ優先で返す（圏外でもアプリが起動できるように）。
 // アプリ本体 = app.html、紹介ページ = index.html（ルート）、プロジェクトハブ = hub.html。
-const CACHE = "otsukai-v169";
+const CACHE = "otsukai-v171";
+// app.html と今回変更したスクリプト・CSSは同一世代で取得できた場合だけ切り替える。
+// v169 等の旧版が新HTMLをオンラインで返しても、明示的な版付きURLは旧キャッシュに命中しない。
+const SHELL_VERSION = CACHE.slice("otsukai-v".length);
+const VERSIONED_SHELL = [
+  "./styles.css", "./app-core.js", "./app-requests.js", "./app-render.js", "./app-init.js", "./app-rewards.js"
+];
+const REQUIRED_SHELL = [
+  "./app.html",
+  ...VERSIONED_SHELL.map(path => path + "?v=" + SHELL_VERSION),
+  "./firebase-config.js", "./news.js", "./app-stock.js",
+  "./app-mission-admin.js", "./app-notify.js", "./app-lowstock.js", "./app-history.js"
+];
 
 const PRECACHE = [
-  "./app.html",
+  ...REQUIRED_SHELL,
   "./index.html",
   "./sister-apps.js",
   "./hub.html",
   "./news.html",
   "./news-item.html",
-  "./news.js",
   "./privacy.html",
   "./guide.html",
   "./terms.html",
   "./contact.html",
   "./manifest.json",
   "./styles.css",
-  "./app-core.js",
-  "./app-requests.js",
-  "./app-rewards.js",
-  "./app-stock.js",
-  "./app-mission-admin.js",
-  "./app-render.js",
-  "./app-notify.js",
-  "./app-lowstock.js",
-  "./app-history.js",
-  "./app-init.js",
-  "./firebase-config.js",
   "./icon-192.png",
   "./icon-512.png",
   "./icon-maskable-512.png",
@@ -253,11 +253,13 @@ self.addEventListener("install", (event) => {
   event.waitUntil(
     (async () => {
       const cache = await caches.open(CACHE);
-      // cache.addAll は1つでも取得に失敗すると全体が失敗し、Service Worker 自体が
-      // インストールされない（＝オフライン対応も更新検知も丸ごと効かなくなる）。
-      // 個別に入れて、失敗しても続行する（そのファイルがオフラインで使えないだけ）。
+      // 必須シェルの取得は一括で成功させる。失敗時は install を拒否し、旧SWを維持する。
+      for (const u of REQUIRED_SHELL) {
+        await cache.add(new Request(u, { cache: "reload" }));
+      }
+      // 外部SDK・画像等の任意キャッシュは個別に取得する。
       await Promise.all(
-        PRECACHE.map(async (u) => {
+        PRECACHE.filter(u => !REQUIRED_SHELL.includes(u)).map(async (u) => {
           try {
             await cache.add(new Request(u, { cache: "reload" }));
           } catch (e) {
@@ -311,6 +313,12 @@ self.addEventListener("fetch", (event) => {
       : path.endsWith("hub.html") ? "./hub.html"
       : /\.html$/.test(path) ? "./" + path.split("/").pop()
       : "./index.html";
+    if (path.endsWith("/app.html")) {
+      event.respondWith(caches.open(CACHE).then(cache =>
+        cache.match("./app.html").then(cached => cached || fetch(request))
+      ));
+      return;
+    }
     event.respondWith(
       fetch(request)
         .then((response) => {

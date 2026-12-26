@@ -1,0 +1,52 @@
+"use strict";
+const assert=require("node:assert/strict");
+const {randomUUID}=require("node:crypto");
+const admin=require("./candidate/functions/node_modules/firebase-admin");
+const functions=require("node:module").createRequire(require("node:path").resolve("candidate/functions/index.js"))("firebase-functions/v1");
+const {makeShoppingHandler}=require("./candidate/functions/shopping-callable");
+const shopping=require("./candidate/functions/shopping-command");
+const project="demo-otsukai-release-check",ns=project+"-default-rtdb";
+if(process.env.FIREBASE_DATABASE_EMULATOR_HOST!=="127.0.0.1:9100" || process.env.FIREBASE_AUTH_EMULATOR_HOST!=="127.0.0.1:9199") throw Error("Emulator only");
+admin.initializeApp({projectId:project,databaseURL:"http://127.0.0.1:9100/?ns="+ns});
+const db=admin.database(),f=db.ref("families/qa-sdk"), gate=db.ref("shoppingRelease/atomicV1Enabled");
+const ctx=uid=>({auth:{uid}}), row=(name,status="open")=>({name,status,requestedBy:"alice",requestedAt:Date.now()});
+const cmd=(id,kind,r,allowOther=false)=>({familyId:"qa-sdk",id,kind,expected:shopping.projection(r),allowOther,opId:randomUUID()});
+const handler=makeShoppingHandler({functions,admin,sendToFamily:async()=>{}});
+const val=async ref=>(await ref.once("value")).val();
+const timer=setTimeout(()=>{console.error("INCOMPLETE: Admin SDK operation did not finish in 45s");process.exit(2);},45000);
+(async()=>{
+try{
+ await db.ref().set({families:{"qa-sdk":{members:{alice:{role:"admin"},bob:{role:"member"}},requests:{egg:row("卵"),tea:row("茶")},stocks:{egg:{name:"卵",level:"out"}}}}});
+ let c=cmd("egg","claim",await val(f.child("requests/egg")));
+ await assert.rejects(handler(c,{}),e=>e.message==="AUTH_REQUIRED");
+ await assert.rejects(handler(c,ctx("alice")),e=>e.message==="RELEASE_DISABLED");
+ await gate.set(true);
+ await assert.rejects(handler(c,ctx("outsider")),e=>e.message==="FAMILY_FORBIDDEN");
+ const r=await val(f.child("requests/egg"));
+ let res=await Promise.allSettled([handler(cmd("egg","claim",r),ctx("alice")),handler(cmd("egg","claim",r),ctx("bob"))]);
+ assert.equal(res.filter(x=>x.status==="fulfilled").length,1,JSON.stringify(res));
+ let current=await val(f.child("requests/egg")),winner=current.claimedBy;
+ console.log("PASS exact handler + Admin SDK / real RTDB: default release gate, outsider, concurrent claim");
+ const buy=cmd("egg","complete",current);
+ const completed=await handler(buy,ctx(winner));assert.equal(completed.status,"done");
+ const snapshot=await val(f);assert.equal(snapshot.stats[winner].completedCount,1);assert.equal(snapshot.stocks.egg.level,"ok");assert.equal(snapshot.points[winner],1);
+ assert.equal((await handler(buy,ctx(winner))).replayed,true);
+ assert.deepEqual(await val(f),snapshot);
+ console.log("PASS exact handler + Admin SDK: atomic purchase and same-ID retry without doubles");
+ const undo=cmd("egg","reopen",snapshot.requests.egg);
+ // Scheduler has already scanned an old done row; a reopen wins before the scheduler commits.
+ const cutoff=Date.now()+1000;
+ assert.equal(shopping.planArchive(snapshot,cutoff).moved,1);
+ await handler(undo,ctx(winner));
+ assert.equal(await shopping.archiveFamily(f,cutoff),0);
+ const after=await val(f);assert.equal(after.requests.egg.status,"open");assert.equal(after.archive?.requests?.egg,undefined);assert.equal(after.stocks.egg.level,"ok");assert.equal(after.stats[winner].completedCount,0);
+ console.log("PASS archive rechecks current status; stale scheduler snapshot preserves reopened row");
+ await f.child("requests/legacy").set({...row("旧品","done"),completedAt:1,completedBy:"alice"});
+ await f.child("comments/legacy/a").set({text:"保持"});
+ assert.equal(await shopping.archiveFamily(f,cutoff),1);
+ assert.equal(await val(f.child("requests/legacy")),null);
+ assert.equal((await val(f.child("archive/requests/legacy"))).status,"done");
+ assert.equal(await val(f.child("archive/comments/legacy/a/text")),"保持");
+ console.log("PASS scheduler atomically moves due request and associated comments");
+}finally{clearTimeout(timer);await admin.app().delete();}
+})().catch(e=>{console.error("QA FAILED", e);process.exitCode=1;});

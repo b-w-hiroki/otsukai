@@ -51,7 +51,15 @@ export async function startHarness(opts = {}) {
   } = opts;
 
   const stub = await readFile(join(HERE, "fb-stub.js"), "utf8");
-  const authStub = stub
+  // Same pure production planner, adapted only for the in-memory browser stub.
+  // Do not treat this as a Firebase Callable or transaction test.
+  const source = await readFile(join(ROOT, "functions", "shopping-command.js"), "utf8");
+  const header = 'const { createHash } = require("node:crypto");';
+  const hash = 'const hash = v => createHash("sha256").update(JSON.stringify(v)).digest("hex");';
+  const exportsAt = source.indexOf('module.exports=');
+  if (!source.includes(header) || !source.includes(hash) || exportsAt < 0) throw new Error("shopping planner adapter contract changed");
+  const planner = source.slice(0, exportsAt).replace(header, "").replace(hash, "const hash = v => JSON.stringify(v);");
+  const authStub = ("(()=>{\n"+planner+"self.__shoppingPlanner={plan};\n})();\n"+stub)
     .replace(
       'currentUser: { uid: "uid-parent", metadata: { lastSignInTime: new Date().toISOString() }, delete: async () => {} },',
       authUser === "signed-out"
@@ -66,6 +74,7 @@ export async function startHarness(opts = {}) {
   const server = http.createServer(async (req, res) => {
     try {
       const p = decodeURIComponent(new URL(req.url, "http://x").pathname);
+      if (opts.reject?.(p, req.url)) { res.writeHead(503); return res.end("injected local fault"); }
       if (p.startsWith("/__fb/")) {
         res.writeHead(200, { "content-type": "text/javascript", "cache-control": "no-store" });
         return res.end(p.includes("firebase-app-compat") ? authStub : "//");
@@ -73,6 +82,10 @@ export async function startHarness(opts = {}) {
       if (p.startsWith("/__ocr/")) {
         res.writeHead(200, { "content-type": "text/javascript", "cache-control": "no-store" });
         return res.end(ocrStub);
+      }
+      if (p === "/firebase-config.js") {
+        res.writeHead(200, { "content-type": "text/javascript", "cache-control": "no-store" });
+        return res.end('self.FIREBASE_CONFIG={apiKey:"local-test-only"}; self.FIREBASE_VAPID_KEY="";');
       }
       // テストは "/" でアプリ本体（app.html）を開く。ルートの index.html は紹介ページで、
       // ここではアプリの挙動を見たいため
@@ -92,9 +105,16 @@ export async function startHarness(opts = {}) {
         const out = transform(f.slice(ROOT.length + 1), String(b));
         if (out != null) b = Buffer.from(out, "utf-8");
       }
+      if (f.endsWith("app.html") || f.endsWith("sw.js")) {
+        b = Buffer.from(String(b)
+          .replace(/https:\/\/www\.gstatic\.com\/firebasejs\/9\.23\.0\//g, "/__fb/")
+          .replace(/https:\/\/cdn\.jsdelivr\.net\/npm\/tesseract\.js@5\.1\.1\/dist\/tesseract\.min\.js/g, "/__ocr/tesseract.min.js"));
+      }
       res.writeHead(200, {
         "content-type": MIME[extname(f)] || "application/octet-stream",
         "cache-control": "no-store",
+        "content-security-policy": "default-src 'self' data: blob:; script-src 'self' 'unsafe-inline' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; frame-src 'self'; worker-src 'self' blob:; font-src 'self' data:; object-src 'none'",
+        "x-robots-tag": "noindex, nofollow",
       });
       res.end(b);
     } catch {
@@ -107,7 +127,7 @@ export async function startHarness(opts = {}) {
 
   // この実行環境には Chromium が /opt/pw-browsers に置いてある。
   // CI では playwright が自前で入れるので、無ければ既定の解決に任せる。
-  const preinstalled = "/opt/pw-browsers/chromium";
+  const preinstalled = process.env.CHROME_PATH || "/opt/pw-browsers/chromium";
   const browser = await chromium.launch(
     existsSync(preinstalled) ? { executablePath: preinstalled } : {}
   );
@@ -120,6 +140,10 @@ export async function startHarness(opts = {}) {
   // 初回オンボーディング（app-init.js）はアカウント単位（users/{uid}/onboardingSeen）で
   // 管理している。fb-stub.js の既定データ側で「見た後」にしてあるので、ここでは何もしない
   // （オンボーディング自体を検証するテストは state.onboardingSeen を個別に false へ戻す）。
+  await ctx.route("**/*", route => {
+    if (new URL(route.request().url()).origin === new URL(url).origin) return route.continue();
+    return route.abort();
+  });
   const page = await ctx.newPage();
 
   const errs = [];

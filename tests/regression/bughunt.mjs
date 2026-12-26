@@ -10,6 +10,7 @@ await page.addInitScript(()=>{const st=document.createElement("style");st.textCo
 await page.goto(url,{waitUntil:"domcontentloaded"});
 await page.waitForSelector("#screen-main",{state:"visible",timeout:20000});
 await sleep(1200);
+if(await page.locator("#shopping-refill:not([open])").isVisible()) await page.click("#shopping-refill summary");
 
 console.log("初期の並び:", (await names()).join(" / "));
 
@@ -41,10 +42,12 @@ await page.evaluate(()=>localStorage.clear());
 await page.reload({waitUntil:"domcontentloaded"});
 await page.waitForSelector("#screen-main",{state:"visible",timeout:20000});
 await sleep(1200);
+if(await page.locator("#shopping-refill:not([open])").isVisible()) await page.click("#shopping-refill summary");
 await page.click('[data-tab="stock"]'); await sleep(500);
 await page.click('.settings-acc[data-acc="lowlead"] [data-acc-toggle]'); await sleep(400);
 await page.selectOption("#opt-low-lead","30"); await sleep(700);
 await page.click('[data-tab="requests"]'); await sleep(800);
+if(await page.locator('#shopping-refill:not([open])').isVisible()) await page.click('#shopping-refill summary');
 const badge = parseInt(await page.locator(".lowstock-count").innerText(),10);
 const rows  = await page.locator(".lowstock-item").count();
 check("件数バッジと行数が一致", badge===rows, `バッジ${badge} / 行${rows}`);
@@ -72,6 +75,7 @@ await page.evaluate(async ()=>{
 });
 await sleep(600);
 await page.click('[data-tab="requests"]'); await sleep(800);
+if(await page.locator('#shopping-refill:not([open])').isVisible()) await page.click('#shopping-refill summary');
 const dupCount = (await names()).filter(n=>n==="重複テスト").length;
 check("同名ストックが重複表示されない", dupCount<=1, `${dupCount}件`);
 

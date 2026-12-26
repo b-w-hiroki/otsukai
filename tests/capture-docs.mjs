@@ -6,10 +6,10 @@ import { fileURLToPath } from "node:url";
 import { startHarness } from "./harness.mjs";
 
 const OUT = join(dirname(fileURLToPath(import.meta.url)), "..", "docs", "screenshots");
-const t = await startHarness({ shots: OUT, noAnimation: false });
+const t = await startHarness({ shots: OUT, noAnimation: true });
 const { page, sleep } = t;
 const url = t.url;
-const shot=async n=>{await page.screenshot({path:`${OUT}/${n}.png`});console.log("  ✓",n);};
+const shot=async n=>{await page.locator("#toasts .toast").first().waitFor({state:"hidden",timeout:8000}).catch(()=>{});await page.screenshot({path:`${OUT}/${n}.png`});console.log("  ✓",n);};
 
 await page.goto(url,{waitUntil:"domcontentloaded"});
 await page.waitForSelector("#screen-main",{state:"visible",timeout:20000});
@@ -17,6 +17,7 @@ await sleep(1200);
 await shot("01-home");                                    // ホーム（そろそろ切れるかも＋チェックリスト）
 
 // そろそろ切れるかも（拡大）
+await page.click("#shopping-refill summary");
 await page.locator(".lowstock-card").scrollIntoViewIfNeeded(); await sleep(300);
 await page.locator(".lowstock-card").screenshot({path:`${OUT}/02-lowstock.png`}); console.log("  ✓ 02-lowstock");
 
@@ -36,18 +37,10 @@ await page.locator(".check-row",{hasText:"トイレットペーパー"}).first()
 await sleep(600); await shot("05-detail");
 await page.locator(".check-row",{hasText:"トイレットペーパー"}).first().locator(".check-main").click(); await sleep(400);
 
-// よく買うもの（下部タブを廃止し、買い物ページのフローティングボタンから開くシートに一本化した。
-// 既定はリスト形式だが、写真が見えるカード形式のほうが説明用として分かりやすいので切り替えて撮る）
-await page.click("#btn-shortcut-toggle"); await sleep(700);
-await page.click('#shortcut-sheet .shortcut-viewmode-btn[data-viewmode="card"]'); await sleep(400);
-await shot("08-shortcuts");
-await page.click("#btn-shortcut-register"); await sleep(700);
-await page.fill("#new-name", "柔軟剤");
-await page.click("#btn-more-fields"); await sleep(300); // 買う間隔は「＋ くわしく設定」の中
-await page.fill("#new-cycle-days", "25");
-await page.locator("#new-cycle-wrap").scrollIntoViewIfNeeded(); await sleep(200);
-await shot("18-shortcut-cycle"); // 買う間隔（任意）欄
-await page.click("#btn-sheet-close"); await sleep(400);
+// 旧「よく買うもの」は廃止。旧画像は過去ニュース用として残す。
+// 新方式で購入完了した例と旧購入が混在する履歴を撮る。
+await page.click('[data-complete="r1"]');
+await page.waitForFunction(()=>state.requests.r1.status==="done");
 
 // 支出・家計（下部タブを廃止し、プレイヤー情報シート（アバター）に一本化した）
 await page.click("#btn-player-profile"); await sleep(700); await shot("19-expenses");
@@ -58,6 +51,7 @@ await t.openHistory(); await sleep(900); await shot("09-history");
 await page.click("#btn-history-close"); await sleep(500);
 
 // ミッション（ウィークリー・ストリーク・ごほうび）
+await page.click("#shopping-more summary");
 await page.click('[data-tab="missions"]'); await sleep(800); await shot("10-missions");
 
 // ストック
@@ -66,8 +60,7 @@ await page.click('[data-tab="stock"]'); await sleep(800); await shot("11-stock")
 await page.locator(".stock-item").filter({hasText:"しょうゆ"}).first().click(); await sleep(700);
 await page.click("#btn-stock-detail-more"); await sleep(400); // 買う間隔は「⚙️ 詳細設定」の中なので開いて撮る
 await shot("16-stock-cycle");
-await page.click("#stock-detail-sheet .sheet-close").catch(()=>{});
-await page.click("#sheet-backdrop").catch(()=>{}); await sleep(500);
+await page.click("#btn-stock-detail-close"); await sleep(500);
 
 // そろそろ切れるかも（ストックタブ上部のアコーディオン。既定は閉じている。撮る前に開く）
 await page.click('.settings-acc[data-acc="lowlead"] [data-acc-toggle]'); await sleep(400);
@@ -95,7 +88,9 @@ await page.click('.settings-acc[data-acc="notify"] [data-acc-toggle]'); await sl
 await page.selectOption("#opt-theme","dark"); await sleep(700);
 await page.click('[data-tab="requests"]'); await sleep(700);
 await shot("15-dark");
-await page.selectOption("#opt-theme","auto").catch(()=>{});
+await page.click('[data-tab="settings"]');
+if (!(await page.locator("#opt-theme").isVisible())) await page.click('.settings-acc[data-acc="notify"] [data-acc-toggle]');
+await page.selectOption("#opt-theme","auto");
 
 console.log("完了");
 await t.finish();

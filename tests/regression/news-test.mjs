@@ -17,6 +17,7 @@ check("モーダルに最新のタイトルが出る", (await page.locator("#new
 check("モーダルの「読む」は一覧（news.html）へ", (await page.locator("#btn-news-modal-read").getAttribute("href")) === "./news.html");
 await page.click("#btn-news-modal-later"); await sleep(200);
 check("「あとで」で閉じる", !(await page.locator("#news-modal.open").isVisible()));
+await page.click("#shopping-more summary");
 check("「あとで」では赤丸が残る（未読のまま）", await page.locator("#news-dot").isVisible());
 check("表示済みの id を覚える", (await page.evaluate(() => localStorage.getItem("newsModalShownId"))) === latest.id);
 await page.reload({ waitUntil: "domcontentloaded" });
@@ -24,14 +25,15 @@ await page.waitForSelector("#screen-main", { state: "visible", timeout: 20000 })
 await sleep(700);
 check("同じお知らせでモーダルは2回出ない", !(await page.locator("#news-modal.open").isVisible()));
 
-// --- 右上: 🏆 📣 ？ の並びと未読バッジ ---
+await page.click("#shopping-more summary");
+// --- その他メニュー内の並びと未読バッジ ---
 const btn = page.locator("#btn-news");
 check("右上に📣お知らせボタンがある（トップバー内）", (await page.locator(".topbar #btn-news").count()) === 1);
 check("設定メニューには置かない", (await page.locator("#tab-settings #btn-news").count()) === 0);
 check("news.html へのリンクになっている", (await btn.getAttribute("href")) === "./news.html");
 const box = await btn.boundingBox();
 check("タップ領域44px以上", box && box.width >= 44 && box.height >= 44, box ? `${box.width}x${box.height}` : "none");
-const order = await page.evaluate(() => [...document.querySelectorAll(".topbar-inner > *")].map((e) => e.id).filter(Boolean));
+const order = await page.evaluate(() => [...document.querySelectorAll(".shopping-more-panel > *")].map((e) => e.id).filter(Boolean));
 check("並びは 🏆ミッション → 📣お知らせ → ？使い方", order.indexOf("btn-missions-nav") < order.indexOf("btn-news") && order.indexOf("btn-news") < order.indexOf("btn-howto"), order.join(","));
 check("未読なので赤丸バッジが出る", await page.locator("#news-dot").isVisible());
 const latestId = await page.evaluate(() => NEWS[0].id);
@@ -42,11 +44,13 @@ await page.evaluate(() => {
   a.click();
 });
 await sleep(200);
+await page.click("#shopping-more summary");
 check("押すと既読になりバッジが消える", !(await page.locator("#news-dot").isVisible()));
 check("既読の id が端末に保存される", (await page.evaluate(() => localStorage.getItem("newsSeenId"))) === latestId, latestId);
 await page.reload({ waitUntil: "domcontentloaded" });
 await page.waitForSelector("#screen-main", { state: "visible", timeout: 20000 });
 await sleep(700);
+await page.click("#shopping-more summary");
 check("再読み込みしてもバッジは出ない（既読を覚えている）", !(await page.locator("#news-dot").isVisible()));
 
 // --- news.html: 一覧 ---

@@ -24,11 +24,6 @@ await sleep(500);
 check("追加モードでは「続けて追加する」が出る", await page.locator("#new-continue-wrap").isVisible());
 check("開いた直後はチェックが外れている", !(await page.isChecked("#new-continue-add")));
 
-// --- よく買うもの登録モードでは出ない ---
-await page.click("#btn-sheet-close"); await sleep(400);
-await page.click("#btn-shortcut-toggle"); await sleep(500);
-await page.click("#btn-shortcut-register"); await sleep(700);
-check("よく買うもの登録では出ない", !(await page.locator("#new-continue-wrap").isVisible()));
 await page.click("#btn-sheet-close"); await sleep(400);
 
 // --- ON にして1品目を追加。閉じずに、行き先・カテゴリは残ったまま品名等がクリアされる ---

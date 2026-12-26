@@ -4,7 +4,7 @@
 (() => {
   // 説明用スクショで「写真つきの依頼」を見せるためのサンプル画像（青いボトル）
   const SAMPLE_PHOTO = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAASwAAAEsCAIAAAD2HxkiAAAFnElEQVR4nO3dIbJcVRSG0Q4VDAbNDDBMCARYGBBYEDAhDDYKGwwiGERXNSCSVEje/c7ZZy2dvNpV//3e7Y7Js1cvX9yAzkf1AXA6EUJMhBATIcRECDERQkyEEBMhxEQIMRFCTIQQEyHERAgxEUJMhBATIcRECDERQkyEEBMhxEQIMRFCTIQQEyHERAgxEUJMhBATIcRECDERQkyEEBMhxEQIMRFCTIQQEyHERAgxEUJMhBB7Xh9Q+vPjz+oT+Mcnf/1en9A4MULtremxy2k1nhWh/LZwn+mcFA/6TqjAvZyz1ykRnrPoJIesdkSEh2w50gnbzY/whBVnG7/g8AjH73eI2TtOjnD2cqcZvObYCAdvdqypm46NEHYxM8KpvzIZuezMCGEjIoTYwAhHfmLhYd6+AyOEvYgQYiKEmAghJkKIiRBiIoSYCCEmQoiJEGIihJgIISZCiIkQYiKEmAghJkKIiRBiIoSYCCEmQoiJEGIihJgIISZCiIkQYiKEmAghJkKIiRBiIoSYCCEmQoiJEGIihJgIISZCiIkQYiKEmAghJkKIiRBiAyP87qff6hN4QvP2HRgh7EWEEJsZ4bxPLNyNXHZmhLCRsRGO/JV5uKmbjo3wNnezMw1ec3KEt9HLHWX2jsMjvE3f7wTjF5wf4e2AFQc7YbsjIrydseU8h6x2SoS3YxYd45y9ntcHXOq+6/dff14fwpuck9/dWRHePTZW41JOa+/hxAgfjl2dpRz0nRDWJEKIiRBiIoSYCCEmQoiJEGIihJgIISZCiIkQYiKEmAghJkKIiRBiIoSYCCEmQoiJEGIihJgIISZCiIkQYiKEmAghJkKIiRBiIoSYCCEmQoiJEGIihJgIISZCiIkQYiKEmAghJkKIPa8P4J39/O0Xb/4DX/3w6zWX8EGIcA9vDe91f1iQ6xPh6t4pv9f9dSmuTISLes/2XvfT1Lgg/zCzog9b4DU/mf/Nm3AtF0TiA+pqvAkXcuVryitxHSJcxfVV6HARIlxC1YMOVyDCXluCDnMijK3QwAo3nEyEpXWe/nUuOZAIM6s996vdcw4RNtZ84te8ajwRQkyEgZVfOCvfNpUIr7b+U77+hcOIEGIihJgIL7XLJ71d7pxBhBAT4XX2er3sde3WRAgxEUJMhBAT4UV2/Iq14807EiHERAgxEUJMhBATIcRECDERQkyEEBMhxEQIMRFeZMf/imzHm3ckQoiJEGIihJgIr7PXV6y9rt2aCCEmwkvt8nrZ5c4ZRAgxEUJMhFdb/5Pe+hcOI8LAyk/5yrdNJUKIibCx5gtnzavGE2FmtSd+tXvOIcLSOs/9OpccSISxFZ7+FW44mQh7bQMKzIlwCVUJClyBCFdxfQ8KXIQIF3JlFQpcx/P6AP7j3saT/p9k8luNN+GKnq4TBS7Im3BRj1o+yFtReysT4ere8wOq/NYnwj38u6W3Bim8vYhwPxobxj/MQEyEEBMhxEQIMRFCTIQQEyHERAgxEUJMhBATIcRECDERQkyEEBMhxEQIMRFCTIQQEyHERAgxEUJMhBATIcRECDERQkyEEBMhxEQIMRFCTIQQEyHERAgxEUJMhBATIcQGRvjjl5/WJ/CE5u07MELYiwghNjPCeZ9YuBu57MwIYSNjIxz5K/NwUzcdG+Ft7mZnGrzm5Ahvo5c7yuwdh0d4m77fCcYvOD/C2wErDnbCdkdEeDtjy3kOWe2UCG/HLDrGOXs9e/XyRX3D1b755Y/6BN7knPzuTozwQY1LOa29h6MjhBUc9J0Q1iRCiIkQYiKEmAghJkKIiRBiIoSYCCEmQoiJEGIihJgIISZCiIkQYiKEmAghJkKIiRBiIoSYCCEmQoiJEGIihJgIISZCiIkQYiKEmAghJkKIiRBiIoSYCCEmQoiJEGIihJgIISZCiP0NvAPvN3Farw4AAAAASUVORK5CYII=";
-  const store = {};
+  const store = {".info":{connected:true}};
   const listeners = [];
 
   const deepCopy = (v) => (v === undefined ? undefined : JSON.parse(JSON.stringify(v)));
@@ -83,7 +83,14 @@
       }),
     }),
     messaging: Object.assign(() => ({ onMessage() {}, getToken: async () => null }), { isSupported: () => false }),
-    app: () => ({ functions: () => ({ httpsCallable: () => async () => { throw new Error("functions未デプロイ（スタブ）"); } }) }),
+    app: () => ({ functions: () => ({ httpsCallable: name => async cmd => {
+  if(name!=="shoppingCommand")throw new Error("functions未デプロイ（スタブ）");
+  try{
+    const out=self.__shoppingPlanner.plan(getAt("families/"+cmd.familyId),authObj.currentUser.uid,cmd);
+    if(!out.replay)setAt("families/"+cmd.familyId,out.next);
+    return {data:{...out.receipt,replayed:out.replay}};
+  }catch(e){e.code="functions/"+e.code;throw e;}
+} }) }),
   };
 
   // Namespaced compat API used by the real SDK for server-side increments.

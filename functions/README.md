@@ -127,7 +127,7 @@ firebase functions:log --only shoppingReminder
 
 ---
 
-## 含まれる関数（12個）
+## 含まれる関数（13個）
 
 | 関数 | トリガー | 内容 |
 |---|---|---|
@@ -135,7 +135,8 @@ firebase functions:log --only shoppingReminder
 | `notifyNewRequest` | requests onCreate | 新しい依頼を家族へプッシュ（指名ありは本人だけ、急ぎは🔥） |
 | `notifyStatusChange` | requests onUpdate | 立候補・完了と、実支出が初めて予算を超えた時に依頼者本人へプッシュ |
 | `notifyReaction` | reactions onCreate | 「ありがとう」を完了した本人へプッシュ（依頼×人ごとに1回だけ） |
-| `awardPoints` | requests onUpdate | 完了でポイント付与・取り消しで返却（**サーバー側で付与＝偽造不可**）＋ウィークリーミッションの進捗記録・達成判定 |
+| `awardPoints` | requests onUpdate | v168以降は旧イベントの監査ログ専用。ポイント等を書き換えない（切替手順は [デプロイルール](../docs/rules/deploy.md)） |
+| `shoppingCommand` | callable（家族メンバーのみ） | 担当・購入・取消・削除と関連統計・ポイント・週次進捗・在庫・操作レシートの原子的更新 |
 | `notifyRewardRedeem` | rewardLogs onCreate | ごほうび交換を本人以外へプッシュ＋交換履歴を最新50件にローテーション |
 | `weeklySummary` | 毎週日曜 20:00 JST | 週の完了件数とMVPを家族全員へ配信（完了ゼロなら送らない） |
 | `archiveOldRequests` | 毎日 03:15 JST | 完了から90日過ぎた依頼とコメントを `archive/` へ移動＋古い週次ミッションデータの掃除 |
@@ -149,14 +150,13 @@ firebase functions:log --only shoppingReminder
 > ⚠️ **デプロイ必須の機能**
 > - アカウント削除（設定 → メンバー管理、または設定 → プロフィールの自分自身の削除）は
 >   `deleteMemberAccount` のデプロイ後に動作
-> - **ごほうびポイントの付与は `awardPoints` のデプロイ後に動作**します（子どもによる
->   ポイント偽造を防ぐため、付与をサーバー側に移しました）。未デプロイの間は
->   完了してもポイントが増えません（交換は残高があれば動きます）
+> - **v168のごほうびポイント付与と取消には `shoppingCommand` のデプロイ・ルール切替・ゲート有効化が必要**です。旧イベントは `awardPoints` が監査のみ行います。切替は [デプロイルール](../docs/rules/deploy.md) に従います
 > - お問い合わせフォーム（`contact.html`）は `submitContactForm` のデプロイ後に動作。
 >   未デプロイの間は送信ボタンを押してもエラーになります
 
 ## メモ / 調整ポイント
 
+- 通知タップの遷移は FCM worker のスクリプトURLと同じディレクトリのアプリ本体に固定する（通知ペイロードのURLは遷移に使用しない）。既に開いている同一origin/pathnameのアプリ（クエリなし、既存ショートカット action=add、保守操作 fresh=数字だけ）をフォーカスする。重複・併用・未知クエリ・fragmentを認めず、frameTypeがtop-levelまたはauxiliaryと確認できるWindowClientだけを対象にする。nestedやframeType不明では別画面をフォーカスせずクエリのないアプリ本体を開く。独自クリックハンドラをFCM SDK読込前に登録して後続のSDKクリック処理に伝播させない（[Firebase公式](https://firebase.google.com/docs/cloud-messaging/web/receive-messages)）。通知送信側・集約・トークン管理に変更なし。
 - 通知時刻は **家族で共有**（`families/{id}/reminderTimes`）。各メンバーが「通知をオン」にすると、その端末トークンが家族の `pushTokens` に登録され、設定時刻に届きます。
 - 通知を受け取りたくないメンバーは、アプリの設定 → 通知 → 「通知をオフにする」で**端末単位**で止められます（家族の設定時刻には影響しません）。
 - リマインドは5分ごとの起動（直近5分窓をまとめて判定）で、アプリ側の時刻入力も5分きざみに丸めています。

@@ -1,0 +1,11 @@
+const assert=require('node:assert/strict'),{planArchive,plan,projection}=require('./candidate/functions/shopping-command'),{randomUUID}=require('crypto');
+let family={members:{a:{role:'admin'}},requests:{r:{name:'A',status:'claimed',requestedBy:'a',requestedAt:1,claimedBy:'a',claimedAt:1}},stats:{a:{claimedCount:1}},comments:{r:{c:{text:'memo'}}}};
+const cmd=(row,kind)=>({familyId:'qa',id:'r',kind,allowOther:false,expected:projection(row),opId:randomUUID()});
+const done=plan(family,'a',cmd(family.requests.r,'complete'),1000).next;
+assert.equal(planArchive(done,2000).moved,1);
+const open=plan(done,'a',cmd(done.requests.r,'reopen'),2000).next;
+assert.equal(planArchive(open,2000),undefined);
+const archived=planArchive(done,2000).next;
+assert.equal(archived.requests.r,undefined);assert.equal(archived.archive.requests.r.status,'done');assert.equal(archived.archive.comments.r.c.text,'memo');
+assert.equal(planArchive({...done,archive:{requests:{r:{name:"existing"}}}},2000),undefined);
+console.log('PASS pure archive vs reopen ordering, comment movement, existing archive protection (not SDK)');

@@ -46,28 +46,5 @@ check("編集シートで「📦その他」が選択済みになっている",
 await page.click("#btn-sheet-close");
 await sleep(400);
 
-// --- よく買うもの登録シートも同様にカテゴリが必須 ---
-await page.click("#btn-shortcut-toggle");
-await sleep(500);
-await page.click("#btn-shortcut-register");
-await sleep(500);
-await page.fill("#new-name", "重曹");
-await page.click("#btn-add-request");
-await sleep(400);
-const toast2 = await page.locator("#toasts").innerText().catch(() => "");
-check("よく買うもの登録でもカテゴリ未選択はブロックされる", toast2.includes("カテゴリを選んでください"), toast2);
-check("よく買うものにはまだ登録されていない",
-  (await page.evaluate(async () => {
-    const snap = await firebase.database().ref("families/fam1/shortcuts").once("value");
-    return Object.values(snap.val() || {}).some((s) => s && s.name === "重曹");
-  })) === false);
-await page.click('#new-category .cat-chip[data-cat="daily"]');
-await page.click("#btn-add-request");
-await sleep(1000);
-check("カテゴリを選べば登録できる",
-  (await page.evaluate(async () => {
-    const snap = await firebase.database().ref("families/fam1/shortcuts").once("value");
-    return Object.values(snap.val() || {}).some((s) => s && s.name === "重曹");
-  })));
-
+check("廃止した登録ボタンは存在しない", await page.locator("#btn-shortcut-register").count() === 0);
 await t.finish();

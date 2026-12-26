@@ -74,6 +74,7 @@ function commentThreadHtml(r, commentList) {
 // ===== Compact card =====
 function compactCard(r, i = 0) {
   const isDone = r.status === "done";
+  const canReopen = isDone && canAttemptShoppingReopen(r);
   const isClaimed = r.status === "claimed";
   const mine = r.claimedBy === state.uid;
   const hasUnread = state.unreadComments.has(r.id);
@@ -104,7 +105,7 @@ function compactCard(r, i = 0) {
 
   let actHtml = "";
   if (isDone) {
-    actHtml = `<button class="ghost rc-btn" data-act="reopen" data-id="${r.id}" aria-label="買い物リストに戻す">↩️</button>`;
+    if (canReopen) actHtml = `<button class="ghost rc-btn" data-act="reopen" data-id="${r.id}" aria-label="買い物リストに戻す">↩️</button>`;
     if (r.requestedBy === state.uid) {
       actHtml += `<button class="danger rc-btn" data-act="delete" data-id="${r.id}" aria-label="削除">×</button>`;
     }
@@ -123,12 +124,10 @@ function compactCard(r, i = 0) {
     ? `<span class="comment-dot unread"></span>`
     : commentCount > 0 ? `<span class="comment-dot seen"></span>` : '';
   actHtml += `<button class="rc-comment-btn${expanded ? ' open' : ''}" data-toggle="${r.id}" aria-label="コメントを開く">💬${dot}</button>`;
-  // リストの項目をそのまま「⭐よく買うもの」に登録できるボタン（登録済みは金色表示）
-  const starred = isShortcutRegistered(r.name);
-  actHtml += `<button class="rc-comment-btn rc-star-btn${starred ? " starred" : ""}" data-star="${r.id}" aria-label="${starred ? "よく買うものに登録済み" : "よく買うものに登録"}">${starred ? "⭐" : "☆"}</button>`;
 
   // Extra info hints: budget / brand / memo / assignee
   const hintParts = [];
+  if (isDone && !canReopen) hintParts.push("取り消し対象外（旧購入など）");
   if (r.category && CATEGORY[r.category]) hintParts.push(`${CATEGORY[r.category].emoji} ${CATEGORY[r.category].label}`);
   if (destinationName(r)) hintParts.push(`🏬 ${escapeHtml(destinationName(r))}`);
   if (r.budget > 0) hintParts.push(`💰 ${Number(r.budget).toLocaleString()}円以下`);
@@ -236,7 +235,6 @@ function checkDetail(r) {
   const own = r.requestedBy === state.uid;
   const expanded = state.expandedItems.has(r.id);
   const commentList = Object.entries(state.comments[r.id] || {}).map(([cid, c]) => ({ id: cid, ...c }));
-  const starred = isShortcutRegistered(r.name);
 
   const hintParts = [];
   if (r.category && CATEGORY[r.category]) hintParts.push(`${CATEGORY[r.category].emoji} ${CATEGORY[r.category].label}`);
@@ -251,7 +249,6 @@ function checkDetail(r) {
   // ここでは重複させず、行では出せない操作だけを並べる（見た目の詰め込みを防ぐ）。
   let actHtml = "";
   actHtml += `<button class="rc-comment-btn${expanded ? " open" : ""}" data-toggle="${r.id}" aria-label="コメントを開く">💬</button>`;
-  actHtml += `<button class="rc-comment-btn rc-star-btn${starred ? " starred" : ""}" data-star="${r.id}" aria-label="${starred ? "よく買うものに登録済み" : "よく買うものに登録"}">${starred ? "⭐" : "☆"}</button>`;
   if (own) {
     actHtml += `<button class="rc-comment-btn" data-edit-btn="${r.id}" aria-label="編集">✏️</button>`;
     actHtml += `<button class="rc-comment-btn rc-danger-btn" data-act="delete" data-id="${r.id}" aria-label="削除">×</button>`;
@@ -274,13 +271,12 @@ function checkDetail(r) {
 
 // 「買ったよ」操作。他の人が「買うよ」と宣言した品も、確認のうえ完了にできる
 // （子どもが宣言して親が持ち帰った、というよくある流れに対応）。
-function completeFromUi(id) {
-  const r = state.requests[id];
+function completeFromUi(id,r=state.requests[id]) {
   if (!r || r.status !== "claimed") return;
   if (r.claimedBy && r.claimedBy !== state.uid) {
     if (!confirm(`「${r.name}」は ${memberName(r.claimedBy)}さんが買いに行く予定です。\n\n買ったことにしますか？`)) return;
   }
-  completeRequest(id);
+  completeRequest(id,r,!!r.claimedBy&&r.claimedBy!==state.uid);
 }
 
 // 自分が追加したものでなくても、買う人への申し送りとしてメモを追記できるようにする
@@ -351,8 +347,60 @@ const SECTION_DEFS = {
   none:   { order: 4, label: "📎 未分類" },
 };
 
+// 表示専用の担当集計。既存の購入ボタン・確認・購入書き込みを再利用する。
+function setShoppingMode(own) {
+  if (own && !shoppingReady()) return;
+  state.shoppingOwnOnly = own;
+  renderRequests();
+  $("shopping-scroll").scrollTop = 0;
+}
+function renderShoppingSummary(items) {
+  const summary = $("shopping-summary"), own = $("shopping-own"), all = $("shopping-all");
+  own.disabled = !shoppingReady();
+  own.setAttribute("aria-pressed", String(state.shoppingOwnOnly));
+  all.setAttribute("aria-pressed", String(!state.shoppingOwnOnly));
+  $("screen-main").classList.toggle("shopping-own-only", state.shoppingOwnOnly);
+  summary.replaceChildren();
+  if (!shoppingReady()) {
+    summary.textContent = "買い物リストの同期を確認中";
+    if (shoppingScope?.reloadRequired) {
+      const reload = document.createElement("button");
+      reload.type = "button";
+      reload.className = "ghost tiny-btn";
+      reload.textContent = "一覧を読み直す";
+      reload.addEventListener("click", () => location.reload());
+      summary.append(reload);
+    }
+    return;
+  }
+  const mine = items.filter(r => r.status === "claimed" && r.claimedBy === state.uid);
+  const assigned = items.filter(r => r.status === "open" && r.assignedTo === state.uid);
+  // 家族表示の場合のみ上部に2品を表示。自分表示では本来の行が全品出るため重複させない。
+  const names = mine.slice(0, 2).map(r => escapeHtml(r.name)).join("・");
+  summary.innerHTML = `<strong>自分が買う ${mine.length}品</strong>` +
+    (!state.shoppingOwnOnly && names ? `<span>${names}${mine.length > 2 ? " ほか" + (mine.length - 2) + "品" : ""}</span>` : "") +
+    `<small>頼まれた ${assigned.length}品</small>`;
+  const pending=shoppingPending();
+  if (pending.length) {
+    const recheck=document.createElement("button");
+    recheck.type="button"; recheck.className="ghost tiny-btn";
+    recheck.textContent="操作結果を確認 ("+pending.length+")";
+    recheck.disabled=pending.every(entry=>shoppingInFlight.has(entry.key));
+    recheck.addEventListener("click",recheckShoppingCommands);
+    summary.append(recheck);
+  }
+}
 function renderRequests() {
-  const items = Object.entries(state.requests).map(([id, r]) => ({ id, ...r }));
+  const allItems = Object.entries(state.requests).map(([id, r]) => ({ id, ...r }));
+  renderShoppingSummary(allItems);
+  if (state.shoppingOwnOnly && !shoppingReady()) {
+    $("list-open").replaceChildren();
+    return;
+  }
+  const items = state.shoppingOwnOnly ? allItems.filter(r =>
+    (r.status === "claimed" && r.claimedBy === state.uid) ||
+    (r.status === "open" && r.assignedTo === state.uid)
+  ) : allItems;
 
   // Group 1: unclaimed open items（急ぎ → カテゴリ → 行き先 → 追加順）
   // 行き先での並び替えは「急ぎ」セクションには適用しない（急ぎはすぐ買うものなので、
@@ -382,11 +430,13 @@ function renderRequests() {
       return (a.claimedAt || 0) - (b.claimedAt || 0);
     });
 
-  const hasAny = items.length > 0;
+  const hasAny = allItems.length > 0;
   $("btn-howto").style.display = hasAny ? "" : "none";
 
   let html = "";
-  if (!hasAny) {
+  if (state.shoppingOwnOnly && !items.length) {
+    html = emptyHtml("自分の担当はありません");
+  } else if (!hasAny) {
     html = howtoHtml();
   } else {
     // 買い物リスト: セクション見出し付きチェックリスト
@@ -434,24 +484,25 @@ function renderRequests() {
 // チェックリスト特有の結線（◯ボタン・行タップ展開・✏️編集）
 function wireChecklist(root) {
   root.querySelectorAll("[data-check]").forEach((b) => {
+    // Capture the row bound to this rendered button, not a later snapshot.
+    const r = state.requests[b.dataset.check];
     b.addEventListener("click", () => {
-      const r = state.requests[b.dataset.check];
       if (!r) return;
       // ◯は「買うよ」のオン/オフ。完了は「✅買ったよ」ボタンで行う。
       if (r.status === "open") {
-        claimRequest(b.dataset.check);
+        claimRequest(b.dataset.check,r);
       } else if (r.status === "claimed" && r.claimedBy === state.uid) {
-        unclaimRequest(b.dataset.check);
-        showToast("↩️ 「買うよ」を取り消しました", { sound: false });
+        unclaimRequest(b.dataset.check,r);
       } else if (r.status === "claimed") {
         showToast(`🛒 ${memberName(r.claimedBy)}さんが買いに行きます`, { sound: false });
       }
     });
   });
   root.querySelectorAll("[data-complete]").forEach((b) => {
+    const row=state.requests[b.dataset.complete];
     b.addEventListener("click", (e) => {
       e.stopPropagation();
-      completeFromUi(b.dataset.complete);
+      completeFromUi(b.dataset.complete,row);
     });
   });
   root.querySelectorAll("[data-detail-toggle]").forEach((el) => {
@@ -521,21 +572,19 @@ function timeAgo(ts) {
 }
 function wireRequestButtons(root = document) {
   root.querySelectorAll(".req-row [data-act], .check-detail [data-act]").forEach((b) => {
+    const row=state.requests[b.dataset.id];
     b.addEventListener("click", () => {
       const id = b.dataset.id;
       const act = b.dataset.act;
-      if (act === "claim") claimRequest(id);
-      else if (act === "unclaim") unclaimRequest(id);
-      else if (act === "complete") completeRequest(id);
-      else if (act === "reopen") reopenRequest(id);
-      else if (act === "delete") deleteRequest(id);
+      if (act === "claim") claimRequest(id,row);
+      else if (act === "unclaim") unclaimRequest(id,row);
+      else if (act === "complete") completeFromUi(id,row);
+      else if (act === "reopen") reopenRequest(id,row);
+      else if (act === "delete") deleteRequest(id,row);
     });
   });
   root.querySelectorAll("[data-react]").forEach((b) => {
     b.addEventListener("click", () => toggleReaction(b.dataset.id, b.dataset.react));
-  });
-  root.querySelectorAll("[data-star]").forEach((b) => {
-    b.addEventListener("click", () => addShortcutFromRequest(b.dataset.star));
   });
   root.querySelectorAll("[data-memo-btn]").forEach((b) => {
     b.addEventListener("click", () => promptMemo(b.dataset.memoBtn));
