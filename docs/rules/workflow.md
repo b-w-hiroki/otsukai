@@ -29,7 +29,9 @@ CI（`.github/workflows/check.yml`）は2ジョブ:
 
 CI は**最低限**しか見ない。UI を触ったら**手元の回帰スイート**も通す。
 
-### 回帰スイート（`tests/regression/` の26本）
+### 回帰スイート（`tests/regression/`）
+
+v172は旧フッター・定番品入口の専用検査6本を `tests/retired-v172/` に原文保持。現行入口・担当・購入/履歴互換は `focus-ui-stage-test`、`direct-entry-hide-test`、`shortcut-retired-test` で検証する。旧版シェル更新は `tests/stage-sw-ui-only.mjs`。
 
 インメモリの Firebase スタブ（`tests/fb-stub.js`）で家族データを再現して動かす。
 本物の Firebase には一切つながないので、オフラインでも走る。
