@@ -6,6 +6,7 @@ const check = t.check;
 await page.goto(url,{waitUntil:"domcontentloaded"});
 await page.waitForSelector("#screen-main",{state:"visible",timeout:20000});
 await sleep(1200);
+if(await page.locator("#shopping-refill:not([open])").isVisible()) await page.click("#shopping-refill summary");
 
 check("「そろそろ切れるかも」カードが出る", await page.locator(".lowstock-card").count()===1);
 const items = await page.locator(".lowstock-item").count();

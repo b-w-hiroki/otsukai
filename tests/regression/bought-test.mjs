@@ -57,8 +57,12 @@ await sleep(500);
 check("詳細を開いても行の「買ったよ」はそのまま押せる", await eggRow.locator(".check-done-btn").count()===1);
 check("詳細内には「買ったよ」を重複させない", await page.locator(".check-detail [data-complete]").count()===0);
 // 卵は自分（uid-parent）以外が追加したもの（requestedBy: uid-mom）なので、
-// 💬・⭐に加えて、追加者以外でも使える📝メモボタンが出る（✏️編集の代わり）
-check("詳細には💬・⭐・📝が出る（自分以外の追加なので✏️編集は出ない）", await page.locator(".check-detail-actions .rc-comment-btn").count()===3);
+// コメントとメモは残し、廃止した「よく買う」と依頼者限定の編集は出さない。
+const eggDetail = eggRow.locator("xpath=following-sibling::*[1]").locator(".check-detail-actions");
+check("詳細からコメントを開ける", await eggDetail.getByRole("button",{name:"コメントを開く"}).isVisible());
+check("詳細からメモを書ける", await eggDetail.getByRole("button",{name:"メモを書く"}).isVisible());
+check("詳細には廃止した「よく買う」と依頼者限定の編集が出ない",
+  await eggDetail.locator("[data-star],[data-edit-btn]").count()===0);
 await eggRow.locator(".check-done-btn").click();
 await sleep(800);
 check("行から「買ったよ」を押すと完了になる", await page.locator("#list-open .check-row",{hasText:"卵"}).count()===0);

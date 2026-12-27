@@ -170,6 +170,7 @@ function resetSheetToAddMode() {
   $("new-cycle-wrap").style.display = "none";
   $("new-cycle-days").value = "";
   $("new-continue-wrap").style.display = "none"; // 「おつかいを追加」モードのときだけ openSheet() が表示する
+  if ($("btn-bulk-float")) $("btn-bulk-float").hidden = true;
   $("new-continue-add").checked = false;
   setMoreFieldsOpen(false);   // 任意項目は閉じた状態から（値のリセットが済んでから要約を更新する）
 }
@@ -228,10 +229,11 @@ function openSheet() {
   resetSheetToAddMode();
   populateAssigneeSelect();
   $("new-continue-wrap").style.display = ""; // 編集・よく買うもの登録では出さない
+  if ($("btn-bulk-float")) $("btn-bulk-float").hidden = $("btn-bulk-float").disabled;
   $("sheet-add").classList.add("open");
   $("sheet-backdrop").classList.add("open");
   $("btn-add-float").classList.add("open");
-  setTimeout(() => $("new-name").focus(), 350);
+  setTimeout(() => { if ($("sheet-add")?.classList.contains("open")) $("new-name").focus(); }, 350);
 }
 function closeSheet() {
   $("sheet-add").classList.remove("open");
@@ -825,6 +827,7 @@ function updateBulkAddButton() {
   btn.textContent = count ? `${count}品をまとめて追加する` : "追加する品を選んでください";
 }
 function openBulkSheet() {
+  if (!$("btn-bulk-float") || $("btn-bulk-float").disabled || $("bulk-sheet")?.hidden || $("bulk-sheet")?.inert) return;
   if (!bulkScopeIsCurrent(captureBulkScope()) || !$("bulk-sheet")) return;
   bulkCategory = "food";
   document.querySelectorAll("#bulk-category .cat-chip").forEach((chip) => {
@@ -900,6 +903,7 @@ async function addBulkRequests() {
 
 function openEditSheet(r) {
   editingRequestId = r.id;
+  if ($("btn-bulk-float")) $("btn-bulk-float").hidden = true;
   populateAssigneeSelect();
   // フィールドに既存値を注入
   $("new-name").value = r.name || "";
@@ -1661,15 +1665,9 @@ function renderShortcuts() {
   renderShortcutsInto(chips, entries, shortcutsEditMode);
   updateShortcutViewToggles();
 }
-function openShortcutSheet() {
-  $("shortcut-sheet").classList.add("open");
-  $("sheet-backdrop").classList.add("open");
-  renderShortcuts();
-}
-function closeShortcutSheet() {
-  $("shortcut-sheet").classList.remove("open");
-  $("sheet-backdrop").classList.remove("open");
-}
+// よく買う機能のUIは廃止。過去版の定番データ・ストック・共用イラストは消さない。
+function openShortcutSheet() {}
+function closeShortcutSheet() {}
 async function claimRequest(id) {
   // トランザクションで「open のときだけ」立候補する。
   // 2人が同時に押しても後から来た方は中断され、担当の上書きと統計の二重加算を防ぐ。

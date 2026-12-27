@@ -4,13 +4,31 @@
 // 「在庫確認」見出し以降の品は初期状態で未選択になる。
 // 選んだ品だけが一括追加され、品名に分量が混ざらない。
 import { startHarness } from "../harness.mjs";
-const t = await startHarness({ noAnimation: true });
+// Only the loopback test response re-enables the dormant UI. Deployed HTML remains disabled.
+const restoreBulkFixture = (rel, text) => rel === "app.html" ? text.replace(/(<button type="button" id="btn-bulk-float"[^>]*?) disabled(?=>)/, "$1").replace('<div id="bulk-sheet" class="sheet" hidden inert>', '<div id="bulk-sheet" class="sheet">') : null;
+const t = await startHarness({ transform: restoreBulkFixture, noAnimation: true, dialogAction: "dismiss" });
 const { page, sleep, errs } = t;
 const check = t.check;
 await t.ready();
 
+// 320/390でフッターに追加ボタンだけ。追加画面のまとめてボタンは使える。
+for (const width of [320, 390]) {
+  await page.setViewportSize({width,height:844});
+  await page.click("#btn-add-float");
+  const box=await page.locator("#btn-bulk-float").boundingBox();
+  check(width+"px: まとめて導線は画面内・44px", box && box.x>=0 && box.x+box.width<=width+1 && box.height>=44);
+  check(width+"px: フッターは追加1ボタンだけ", (await page.locator("#shortcut-float-wrap button").count())===1 &&
+    (await page.locator(".bottom-nav,#btn-shortcut-toggle").count())===0);
+  await page.fill("#new-name","未保存の試験品");
+  await page.click("#btn-bulk-float");
+  check(width+"px: 切替キャンセルで入力保持", (await page.locator("#sheet-add.open").count())===1 &&
+    (await page.inputValue("#new-name"))==="未保存の試験品" && (await page.locator("#bulk-sheet.open").count())===0);
+  await page.click("#btn-sheet-close");
+}
 // シードには未受託の「牛乳」「卵」、買いに行くの「食パン」がある
+await page.click("#btn-add-float");
 await page.click("#btn-bulk-float");
+check("主追加シートは閉じ、まとめて追加へ遷移", !(await page.locator("#sheet-add.open").count()));
 await sleep(500);
 check("まとめて追加シートが開く", await page.locator("#bulk-sheet.open").isVisible());
 check("貼る前は追加ボタンが無効", await page.locator("#btn-bulk-add").isDisabled());
@@ -64,7 +82,9 @@ check("牛乳は元の1品のまま（二重追加なし）",
   (await page.locator("#list-open .check-row", { hasText: "牛乳" }).count()) === 1);
 
 // 空で開き直しても壊れない
+await page.click("#btn-add-float");
 await page.click("#btn-bulk-float");
+check("主追加シートは閉じ、まとめて追加へ遷移", !(await page.locator("#sheet-add.open").count()));
 await sleep(500);
 check("開き直すと貼り付け欄は空", (await page.inputValue("#bulk-text")) === "");
 check("空のときは追加ボタンが無効", await page.locator("#btn-bulk-add").isDisabled());

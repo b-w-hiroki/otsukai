@@ -9,10 +9,12 @@ await page.waitForSelector("#screen-main",{state:"visible",timeout:20000});
 await sleep(900);
 
 // 定期購入の提案（同名3回以上の履歴がある品。⏳そろそろ切れるかもに出る）
-const suggests = await page.locator(".lowstock-item").count();
+await page.click("#shopping-refill summary");
+const suggests = await page.locator(".lowstock-item:visible").count();
 check("定期購入の提案が表示", suggests > 0, suggests+"件");
 
 // ストリーク/称号
+await page.click("#shopping-more summary");
 await page.click('[data-tab="missions"]');
 await sleep(600);
 check("ストリークカード表示", await page.locator("#streak-section .rank-badge").count()===1,
@@ -55,7 +57,9 @@ await page.screenshot({path:`${OUT}/f5-dark-settings.png`});
 await page.click('[data-tab="requests"]');
 await sleep(500);
 await page.screenshot({path:`${OUT}/f6-dark-list.png`});
-await page.selectOption("#opt-theme","auto").catch(()=>{});
+await page.click('[data-tab="settings"]');
+if (!(await page.locator("#opt-theme").isVisible())) await page.click('.settings-acc[data-acc="notify"] [data-acc-toggle]');
+await page.selectOption("#opt-theme","auto");
 
 if(errs.length) fail++;
 

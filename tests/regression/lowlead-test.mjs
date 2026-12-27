@@ -8,6 +8,7 @@ const lowText=()=>page.locator(".lowstock-card").innerText().catch(()=>"");
 await page.goto(url,{waitUntil:"domcontentloaded"});
 await page.waitForSelector("#screen-main",{state:"visible",timeout:20000});
 await sleep(1200);
+if(await page.locator("#shopping-refill:not([open])").isVisible()) await page.click("#shopping-refill summary");
 
 // ---- 既定（2日前から） ----
 let txt = await lowText();
@@ -34,6 +35,7 @@ await page.selectOption("#opt-low-lead","14");
 await sleep(800);
 await page.click('[data-tab="requests"]');
 await sleep(700);
+if(await page.locator('#shopping-refill:not([open])').isVisible()) await page.click('#shopping-refill summary');
 txt = await lowText();
 const wideCount = await page.locator(".lowstock-item").count();
 check("広げると遠い品が出てくる", txt.includes("ティッシュ箱買い"), (txt.match(/[^\n]*ティッシュ箱買い[\s\S]{0,24}/)||[""])[0].replace(/\n/g,"／"));
@@ -47,6 +49,7 @@ await page.selectOption("#opt-low-lead","0");
 await sleep(800);
 await page.click('[data-tab="requests"]');
 await sleep(700);
+if(await page.locator('#shopping-refill:not([open])').isVisible()) await page.click('#shopping-refill summary');
 txt = await lowText();
 check("狭めると遠い品は消える", !txt.includes("ティッシュ箱買い"));
 check("狭めても「あと1日」の品は消える", !txt.includes("コンタクト洗浄液"));

@@ -1,0 +1,38 @@
+import {startHarness} from '../harness.mjs';
+const t=await startHarness({noAnimation:true});
+let requests=[];
+t.page.on('requestfinished', r => requests.push(r.url()));
+for (const width of [320,390]) {
+ await t.page.setViewportSize({width,height:844});
+ await t.ready();
+ const bulk=t.page.locator('#btn-bulk-float');
+ const add=t.page.locator('#btn-add-float');
+ const sheet=t.page.locator('#bulk-sheet');
+ t.check(width+' home add visible',await add.isVisible());
+ t.check(width+' bulk inaccessible',!await bulk.isVisible() && await bulk.isDisabled());
+ await add.click();
+ const name=t.page.locator('#new-name');
+ t.check(width+' normal add opens',await name.isVisible());
+ t.check(width+' bulk remains inaccessible after opening add',!await bulk.isVisible() && await bulk.isDisabled());
+ t.check(width+' bulk sheet inaccessible',!await sheet.isVisible() && await sheet.evaluate(e=>e.hidden && e.inert));
+ await t.page.evaluate(()=>document.querySelector('#bulk-text')?.focus());
+ t.check(width+' bulk text cannot receive focus',await t.page.evaluate(()=>document.activeElement?.id!=='bulk-text'));
+ const fixtureName='fixture-only-'+width;
+ await name.fill(fixtureName);
+ t.check(width+' dormant direct entry function exists',await t.page.evaluate(()=>typeof window.openBulkSheet==='function'));
+ await t.page.evaluate(()=>{document.querySelector('#btn-bulk-float').dispatchEvent(new MouseEvent('click',{bubbles:true})); window.openBulkSheet();});
+ t.check(width+' hidden bulk cannot interrupt normal add',!(await sheet.evaluate(e=>e.classList.contains('open'))) && await name.isVisible() && await name.inputValue()===fixtureName && t.dialogs.length===0);
+ await t.page.evaluate(()=>{const b=document.querySelector('#btn-bulk-float'); b.disabled=false; try{b.dispatchEvent(new MouseEvent('click',{bubbles:true})); window.openBulkSheet();}finally{b.disabled=true;}});
+ t.check(width+' mixed disabled state cannot close draft',!await sheet.isVisible() && await name.isVisible() && await name.inputValue()===fixtureName && t.dialogs.length===0);
+ t.check(width+' normal add button still available',await t.page.locator('#btn-add-request').isVisible());
+ await t.shot('hide-'+width);
+ await t.page.click('#new-category .cat-chip[data-cat=\"other\"]');
+ const recipesBefore=await t.page.evaluate(async()=>JSON.stringify((await firebase.database().ref('families/fam1/recipes').once('value')).val()));
+ await t.page.click('#btn-add-request');
+ await t.sleep(600);
+ const item=await t.page.evaluate(async name=>Object.values((await firebase.database().ref('families/fam1/requests').once('value')).val()||{}).find(r=>r.name===name),fixtureName);
+ t.check(width+' normal add persists to in-memory stub',item?.category==='other');
+ t.check(width+' recipe state unchanged in stub',await t.page.evaluate(async()=>JSON.stringify((await firebase.database().ref('families/fam1/recipes').once('value')).val()))===recipesBefore);
+}
+t.check('no completed external HTTP(S) request',requests.every(u=>new URL(u).origin===new URL(t.url).origin));
+await t.finish();

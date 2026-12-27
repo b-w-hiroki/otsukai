@@ -46,6 +46,7 @@ const state = {
   comments: {},
   stats: {},
   activeTab: "requests",
+  shoppingOwnOnly: false,
   profileEmoji: "🙂",
   settingsEmoji: "🙂",
   soundOn: localStorage.getItem("soundOn") !== "false",
@@ -157,11 +158,14 @@ window.addEventListener("unhandledrejection", (e) => {
 
 // ===== Screens =====
 function showScreen(name) {
+  document.body.classList.toggle("shopping-main", name === "main");
+  if (name !== "main") {
+    resetShoppingScroll();
+    state.shoppingOwnOnly = false;
+  }
   document.querySelectorAll(".screen").forEach((s) => s.classList.remove("active"));
   $("screen-" + name).classList.add("active");
-  // メイン画面はログイン直後など非表示から表示に切り替わる瞬間があり、その前に
-  // 計測した下部ナビの位置（幅0など）はあてにならないため、表示された直後に測り直す。
-  if (name === "main") requestAnimationFrame(() => positionNavIndicator(state.activeTab, false));
+
 }
 
 // ===== Toasts / Sound =====
@@ -391,7 +395,7 @@ async function removeMemberFromFamily(targetUid, name) {
   if (ok) showToast(`${name} さんを家族から外しました`, { sound: false });
 }
 
-// functions-compat SDK は「アカウント完全削除」でしか使わないため、起動時には
+// functions-compat SDK は本番の買い物確定など必要な操作まで、起動時には
 // 読み込まず、必要になった時点で読み込む（初期表示を速くするため）。
 let functionsSdkPromise = null;
 function loadFunctionsSdk() {
@@ -548,8 +552,18 @@ function attach(ref, event, cb, errCb) {
   ref.on(event, cb, errCb);
   listenerRefs.push({ ref, event, cb });
 }
+// 追加した担当表示だけに使う同期境界。旧家族の遅延 callback を拒否する。
+let shoppingScope = null;
+function shoppingScopeCurrent(token) {
+  return token && token === shoppingScope && token.uid === state.uid && token.familyId === state.familyId;
+}
+function shoppingReady() {
+  return shoppingScopeCurrent(shoppingScope) && shoppingScope.online &&
+    shoppingScope.snapshot && !shoppingScope.reloadRequired;
+}
 function detachListeners() {
   familyListenerEpoch++;
+  shoppingScope = null;
   listenerRefs.forEach(({ ref, event, cb }) => ref.off(event, cb));
   listenerRefs.length = 0;
   // Family-only recipe data and unsaved input must never survive a session switch.
@@ -578,7 +592,20 @@ async function handleFamilyAccessLost(err) {
 function attachFamilyListeners() {
   detachListeners();
   state.prevRequests = {};
+  state.requests = {};
+  state.shoppingOwnOnly = false;
+  const scope = shoppingScope = { uid: state.uid, familyId: state.familyId, online: false, snapshot: false, reloadRequired: false };
+  resetShoppingScroll();
   familyAccessLost = false;
+  switchTab("requests");
+  renderRequests();
+  attach(db.ref(".info/connected"), "value", s => {
+    if (!shoppingScopeCurrent(scope)) return;
+    const connected = s.val() === true;
+    if (scope.online && !connected) scope.reloadRequired = true;
+    scope.online = connected;
+    renderRequests();
+  });
   // 各ストリームの「初回スナップショット」を判定するためのフラグ。
   // 初回（＝ページ読込時にもともと存在していたデータ）は通知しない。
   let requestsInit = false;
@@ -620,6 +647,9 @@ function attachFamilyListeners() {
   let _lastRequestsJson = "";
   let prevForDiff = {};
   attach(familyRef().child("requests"), "value", (s) => {
+    if (!shoppingScopeCurrent(scope)) return;
+    const firstSnapshot = !scope.snapshot;
+    scope.snapshot = true;
     const next = s.val() || {};
     const nextJson = JSON.stringify(next);
     const changed = nextJson !== _lastRequestsJson;
@@ -631,6 +661,7 @@ function attachFamilyListeners() {
       state.requests = next;
     }
     requestsInit = true;
+    if (firstSnapshot && !changed) renderRequests();
     if (changed) {
       // リアクションだけの変更なら、重い再描画（買い物リスト・提案・集計）は省き、
       // リアクションが表示される履歴だけ更新する
@@ -686,9 +717,7 @@ function attachFamilyListeners() {
   attach(familyRef().child("shortcuts"), "value", (s) => {
     state.shortcuts = s.val() || {};
     renderShortcuts();
-    // カードの⭐（登録済み表示）も最新にする
-    renderRequests();
-    renderHistory();
+    // 旧版との互換用データのみ保持する。新しいUIからは利用しない。
   });
   // Stocks
   attach(familyRef().child("stocks"), "value", (s) => {

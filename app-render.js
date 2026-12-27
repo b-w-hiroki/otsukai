@@ -74,6 +74,7 @@ function commentThreadHtml(r, commentList) {
 // ===== Compact card =====
 function compactCard(r, i = 0) {
   const isDone = r.status === "done";
+  const canReopen = isDone;
   const isClaimed = r.status === "claimed";
   const mine = r.claimedBy === state.uid;
   const hasUnread = state.unreadComments.has(r.id);
@@ -104,7 +105,7 @@ function compactCard(r, i = 0) {
 
   let actHtml = "";
   if (isDone) {
-    actHtml = `<button class="ghost rc-btn" data-act="reopen" data-id="${r.id}" aria-label="買い物リストに戻す">↩️</button>`;
+    if (canReopen) actHtml = `<button class="ghost rc-btn" data-act="reopen" data-id="${r.id}" aria-label="買い物リストに戻す">↩️</button>`;
     if (r.requestedBy === state.uid) {
       actHtml += `<button class="danger rc-btn" data-act="delete" data-id="${r.id}" aria-label="削除">×</button>`;
     }
@@ -123,9 +124,6 @@ function compactCard(r, i = 0) {
     ? `<span class="comment-dot unread"></span>`
     : commentCount > 0 ? `<span class="comment-dot seen"></span>` : '';
   actHtml += `<button class="rc-comment-btn${expanded ? ' open' : ''}" data-toggle="${r.id}" aria-label="コメントを開く">💬${dot}</button>`;
-  // リストの項目をそのまま「⭐よく買うもの」に登録できるボタン（登録済みは金色表示）
-  const starred = isShortcutRegistered(r.name);
-  actHtml += `<button class="rc-comment-btn rc-star-btn${starred ? " starred" : ""}" data-star="${r.id}" aria-label="${starred ? "よく買うものに登録済み" : "よく買うものに登録"}">${starred ? "⭐" : "☆"}</button>`;
 
   // Extra info hints: budget / brand / memo / assignee
   const hintParts = [];
@@ -236,7 +234,6 @@ function checkDetail(r) {
   const own = r.requestedBy === state.uid;
   const expanded = state.expandedItems.has(r.id);
   const commentList = Object.entries(state.comments[r.id] || {}).map(([cid, c]) => ({ id: cid, ...c }));
-  const starred = isShortcutRegistered(r.name);
 
   const hintParts = [];
   if (r.category && CATEGORY[r.category]) hintParts.push(`${CATEGORY[r.category].emoji} ${CATEGORY[r.category].label}`);
@@ -251,7 +248,6 @@ function checkDetail(r) {
   // ここでは重複させず、行では出せない操作だけを並べる（見た目の詰め込みを防ぐ）。
   let actHtml = "";
   actHtml += `<button class="rc-comment-btn${expanded ? " open" : ""}" data-toggle="${r.id}" aria-label="コメントを開く">💬</button>`;
-  actHtml += `<button class="rc-comment-btn rc-star-btn${starred ? " starred" : ""}" data-star="${r.id}" aria-label="${starred ? "よく買うものに登録済み" : "よく買うものに登録"}">${starred ? "⭐" : "☆"}</button>`;
   if (own) {
     actHtml += `<button class="rc-comment-btn" data-edit-btn="${r.id}" aria-label="編集">✏️</button>`;
     actHtml += `<button class="rc-comment-btn rc-danger-btn" data-act="delete" data-id="${r.id}" aria-label="削除">×</button>`;
@@ -351,8 +347,52 @@ const SECTION_DEFS = {
   none:   { order: 4, label: "📎 未分類" },
 };
 
+// 表示専用の担当集計。既存の購入ボタン・確認・購入書き込みを再利用する。
+function setShoppingMode(own) {
+  if (own && !shoppingReady()) return;
+  state.shoppingOwnOnly = own;
+  renderRequests();
+  $("shopping-scroll").scrollTop = 0;
+}
+function renderShoppingSummary(items) {
+  const summary = $("shopping-summary"), own = $("shopping-own"), all = $("shopping-all");
+  own.disabled = !shoppingReady();
+  own.setAttribute("aria-pressed", String(state.shoppingOwnOnly));
+  all.setAttribute("aria-pressed", String(!state.shoppingOwnOnly));
+  $("screen-main").classList.toggle("shopping-own-only", state.shoppingOwnOnly);
+  summary.replaceChildren();
+  if (!shoppingReady()) {
+    summary.textContent = "買い物リストの同期を確認中";
+    if (shoppingScope?.reloadRequired) {
+      const reload = document.createElement("button");
+      reload.type = "button";
+      reload.className = "ghost tiny-btn";
+      reload.textContent = "一覧を読み直す";
+      reload.addEventListener("click", () => location.reload());
+      summary.append(reload);
+    }
+    return;
+  }
+  const mine = items.filter(r => r.status === "claimed" && r.claimedBy === state.uid);
+  const assigned = items.filter(r => r.status === "open" && r.assignedTo === state.uid);
+  // 家族表示の場合のみ上部に2品を表示。自分表示では本来の行が全品出るため重複させない。
+  const names = mine.slice(0, 2).map(r => escapeHtml(r.name)).join("・");
+  summary.innerHTML = `<strong>自分が買う ${mine.length}品</strong>` +
+    (!state.shoppingOwnOnly && names ? `<span>${names}${mine.length > 2 ? " ほか" + (mine.length - 2) + "品" : ""}</span>` : "") +
+    `<small>頼まれた ${assigned.length}品</small>`;
+
+}
 function renderRequests() {
-  const items = Object.entries(state.requests).map(([id, r]) => ({ id, ...r }));
+  const allItems = Object.entries(state.requests).map(([id, r]) => ({ id, ...r }));
+  renderShoppingSummary(allItems);
+  if (state.shoppingOwnOnly && !shoppingReady()) {
+    $("list-open").replaceChildren();
+    return;
+  }
+  const items = state.shoppingOwnOnly ? allItems.filter(r =>
+    (r.status === "claimed" && r.claimedBy === state.uid) ||
+    (r.status === "open" && r.assignedTo === state.uid)
+  ) : allItems;
 
   // Group 1: unclaimed open items（急ぎ → カテゴリ → 行き先 → 追加順）
   // 行き先での並び替えは「急ぎ」セクションには適用しない（急ぎはすぐ買うものなので、
@@ -382,12 +422,15 @@ function renderRequests() {
       return (a.claimedAt || 0) - (b.claimedAt || 0);
     });
 
-  const hasAny = items.length > 0;
+  const hasAny = allItems.length > 0;
   $("btn-howto").style.display = hasAny ? "" : "none";
 
   let html = "";
-  if (!hasAny) {
-    html = howtoHtml();
+  if (state.shoppingOwnOnly && !items.length) {
+    html = emptyHtml("自分の担当はありません");
+  } else if (!hasAny) {
+    // An absent/invalid snapshot is not a confirmed empty family list.
+    html = shoppingReady() ? howtoHtml() : `<div class="empty" role="status">買い物リストの同期を確認中</div>`;
   } else {
     // 買い物リスト: セクション見出し付きチェックリスト
     let openBody;
@@ -533,9 +576,6 @@ function wireRequestButtons(root = document) {
   });
   root.querySelectorAll("[data-react]").forEach((b) => {
     b.addEventListener("click", () => toggleReaction(b.dataset.id, b.dataset.react));
-  });
-  root.querySelectorAll("[data-star]").forEach((b) => {
-    b.addEventListener("click", () => addShortcutFromRequest(b.dataset.star));
   });
   root.querySelectorAll("[data-memo-btn]").forEach((b) => {
     b.addEventListener("click", () => promptMemo(b.dataset.memoBtn));

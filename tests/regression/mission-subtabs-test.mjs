@@ -6,6 +6,7 @@ const { page, sleep } = t;
 const check = t.check;
 
 await t.ready();
+await page.click("#shopping-more summary");
 await page.click('[data-tab="missions"]');
 await sleep(700);
 
@@ -59,6 +60,7 @@ await sleep(400);
 // --- 他のタブへ行って戻っても、選択していたサブタブが保持される ---
 await page.click('[data-tab="requests"]');
 await sleep(500);
+await page.click("#shopping-more summary");
 await page.click('[data-tab="missions"]');
 await sleep(500);
 check("タブを行き来しても選択中のサブタブが保持される",
