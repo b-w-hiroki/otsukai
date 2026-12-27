@@ -2,6 +2,7 @@
 // Test-only delivery rewrites config/SDK URLs and injects useEmulator; no deployed functions/ads.
 const fs=require("node:fs"), path=require("node:path"), http=require("node:http"), assert=require("node:assert/strict");
 const {chromium}=require("playwright");
+const {openSignIn}=require("./open-sign-in.cjs");
 const root=path.resolve(process.argv[2]||"candidate"), sdk=path.dirname(require.resolve("firebase/package.json"));
 const project="demo-otsukai-release-check", ns=project+"-default-rtdb";
 const web="http://127.0.0.1:4183", authHost="http://127.0.0.1:9199", dbHost="http://127.0.0.1:9100";
@@ -90,7 +91,7 @@ async function open(user){
  await c.routeWebSocket("**/*",ws=>originAllow.has(new URL(ws.url()).origin)?ws.connectToServer():ws.close());
  const p=await c.newPage();p.setDefaultTimeout(15000);p.on("pageerror",e=>errs.push(String(e)));p.on("dialog",d=>d.accept());
  await p.goto(web+"/app.html");
- if(await p.locator("#btn-welcome-login").isVisible())await p.click("#btn-welcome-login");
+ await openSignIn(p);
  await p.fill("#auth-email",user.email);await p.fill("#auth-password",user.password);await p.click("#btn-auth-submit");
  await p.waitForSelector("#screen-main.active");
  if(await p.locator("#news-modal.open #btn-news-modal-later").isVisible())await p.click("#btn-news-modal-later");

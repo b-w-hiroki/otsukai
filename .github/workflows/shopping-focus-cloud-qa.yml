@@ -123,6 +123,7 @@ jobs:
           result=0
           node qa/tests/experiments/shopping-focus/shopping-focus-test.mjs || result=1
           node qa/tests/experiments/shopping-focus/sync-empty-fault-test.mjs || result=1
+          node qa/tests/experiments/shopping-focus/startup-signin-race-test.mjs || result=1
           node qa/tests/experiments/shopping-focus/history-undo-test.mjs || result=1
           node qa/tests/experiments/shopping-focus/shopping-release-news-test.mjs || result=1
           OTSUKAI_OLD="$QA_DIR/base" node qa/tests/experiments/shopping-focus/shopping-release-news-sw-test.mjs || result=1
