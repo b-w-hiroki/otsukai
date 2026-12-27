@@ -6,7 +6,7 @@ let APP_MARKER = "OLD";   // app-init.js に埋める識別子。更新後に NE
 const t = await startHarness({
   transform: (rel, text) => {
     if (rel === "sw.js") return text.replace(/const CACHE = "otsukai-[^"]+"/, `const CACHE = "otsukai-${SW_VERSION}"`);
-    if (rel === "app.html") return text.replace(/\?v=172(?=")/g, "?v="+SW_VERSION.slice(1));
+    if (rel === "app.html") return text.replace(/\?v=174(?=")/g, "?v="+SW_VERSION.slice(1));
     // app-init.js は分割後も最後に読み込まれるファイル（index.html の <script> 順）。
     // ここにマーカーを埋めれば「全 app-*.js の読み込みが完了したか」の確認になる。
     if (rel === "app-init.js") return text + `\n// build-marker: ${APP_MARKER}\nself.__BUILD='${APP_MARKER}';\n`;

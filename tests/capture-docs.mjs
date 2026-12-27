@@ -38,7 +38,7 @@ await sleep(600); await shot("05-detail");
 await page.locator(".check-row",{hasText:"トイレットペーパー"}).first().locator(".check-main").click(); await sleep(400);
 
 // 旧「よく買うもの」は廃止。旧画像は過去ニュース用として残す。
-// 従来の購入処理で完了した例を撮る。
+// 新方式で購入完了した例と旧購入が混在する履歴を撮る。
 await page.click('[data-complete="r1"]');
 await page.waitForFunction(()=>state.requests.r1.status==="done");
 

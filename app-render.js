@@ -74,7 +74,7 @@ function commentThreadHtml(r, commentList) {
 // ===== Compact card =====
 function compactCard(r, i = 0) {
   const isDone = r.status === "done";
-  const canReopen = isDone;
+  const canReopen = isDone && canAttemptShoppingReopen(r);
   const isClaimed = r.status === "claimed";
   const mine = r.claimedBy === state.uid;
   const hasUnread = state.unreadComments.has(r.id);
@@ -127,6 +127,7 @@ function compactCard(r, i = 0) {
 
   // Extra info hints: budget / brand / memo / assignee
   const hintParts = [];
+  if (isDone && !canReopen) hintParts.push("取り消し対象外（旧購入など）");
   if (r.category && CATEGORY[r.category]) hintParts.push(`${CATEGORY[r.category].emoji} ${CATEGORY[r.category].label}`);
   if (destinationName(r)) hintParts.push(`🏬 ${escapeHtml(destinationName(r))}`);
   if (r.budget > 0) hintParts.push(`💰 ${Number(r.budget).toLocaleString()}円以下`);
@@ -270,13 +271,12 @@ function checkDetail(r) {
 
 // 「買ったよ」操作。他の人が「買うよ」と宣言した品も、確認のうえ完了にできる
 // （子どもが宣言して親が持ち帰った、というよくある流れに対応）。
-function completeFromUi(id) {
-  const r = state.requests[id];
+function completeFromUi(id,r=state.requests[id]) {
   if (!r || r.status !== "claimed") return;
   if (r.claimedBy && r.claimedBy !== state.uid) {
     if (!confirm(`「${r.name}」は ${memberName(r.claimedBy)}さんが買いに行く予定です。\n\n買ったことにしますか？`)) return;
   }
-  completeRequest(id);
+  completeRequest(id,r,!!r.claimedBy&&r.claimedBy!==state.uid);
 }
 
 // 自分が追加したものでなくても、買う人への申し送りとしてメモを追記できるようにする
@@ -347,7 +347,7 @@ const SECTION_DEFS = {
   none:   { order: 4, label: "📎 未分類" },
 };
 
-// 表示専用の担当集計。既存の購入ボタン・確認・購入書き込みを再利用する。
+// 表示専用の担当集計。購入ボタン・確認は維持し、状態変更はCallableへ委譲する。
 function setShoppingMode(own) {
   if (own && !shoppingReady()) return;
   state.shoppingOwnOnly = own;
@@ -380,7 +380,15 @@ function renderShoppingSummary(items) {
   summary.innerHTML = `<strong>自分が買う ${mine.length}品</strong>` +
     (!state.shoppingOwnOnly && names ? `<span>${names}${mine.length > 2 ? " ほか" + (mine.length - 2) + "品" : ""}</span>` : "") +
     `<small>頼まれた ${assigned.length}品</small>`;
-
+  const pending=shoppingPending();
+  if (pending.length) {
+    const recheck=document.createElement("button");
+    recheck.type="button"; recheck.className="ghost tiny-btn";
+    recheck.textContent="操作結果を確認 ("+pending.length+")";
+    recheck.disabled=pending.every(entry=>shoppingInFlight.has(entry.key));
+    recheck.addEventListener("click",recheckShoppingCommands);
+    summary.append(recheck);
+  }
 }
 function renderRequests() {
   const allItems = Object.entries(state.requests).map(([id, r]) => ({ id, ...r }));
@@ -477,24 +485,25 @@ function renderRequests() {
 // チェックリスト特有の結線（◯ボタン・行タップ展開・✏️編集）
 function wireChecklist(root) {
   root.querySelectorAll("[data-check]").forEach((b) => {
+    // Capture the row bound to this rendered button, not a later snapshot.
+    const r = state.requests[b.dataset.check];
     b.addEventListener("click", () => {
-      const r = state.requests[b.dataset.check];
       if (!r) return;
       // ◯は「買うよ」のオン/オフ。完了は「✅買ったよ」ボタンで行う。
       if (r.status === "open") {
-        claimRequest(b.dataset.check);
+        claimRequest(b.dataset.check,r);
       } else if (r.status === "claimed" && r.claimedBy === state.uid) {
-        unclaimRequest(b.dataset.check);
-        showToast("↩️ 「買うよ」を取り消しました", { sound: false });
+        unclaimRequest(b.dataset.check,r);
       } else if (r.status === "claimed") {
         showToast(`🛒 ${memberName(r.claimedBy)}さんが買いに行きます`, { sound: false });
       }
     });
   });
   root.querySelectorAll("[data-complete]").forEach((b) => {
+    const row=state.requests[b.dataset.complete];
     b.addEventListener("click", (e) => {
       e.stopPropagation();
-      completeFromUi(b.dataset.complete);
+      completeFromUi(b.dataset.complete,row);
     });
   });
   root.querySelectorAll("[data-detail-toggle]").forEach((el) => {
@@ -564,14 +573,15 @@ function timeAgo(ts) {
 }
 function wireRequestButtons(root = document) {
   root.querySelectorAll(".req-row [data-act], .check-detail [data-act]").forEach((b) => {
+    const row=state.requests[b.dataset.id];
     b.addEventListener("click", () => {
       const id = b.dataset.id;
       const act = b.dataset.act;
-      if (act === "claim") claimRequest(id);
-      else if (act === "unclaim") unclaimRequest(id);
-      else if (act === "complete") completeRequest(id);
-      else if (act === "reopen") reopenRequest(id);
-      else if (act === "delete") deleteRequest(id);
+      if (act === "claim") claimRequest(id,row);
+      else if (act === "unclaim") unclaimRequest(id,row);
+      else if (act === "complete") completeFromUi(id,row);
+      else if (act === "reopen") reopenRequest(id,row);
+      else if (act === "delete") deleteRequest(id,row);
     });
   });
   root.querySelectorAll("[data-react]").forEach((b) => {

@@ -14,6 +14,7 @@ const functions = require("firebase-functions/v1");
 const admin = require("firebase-admin");
 const nodemailer = require("nodemailer");
 const { crossedBudget, budgetNotification } = require("./budget-alert");
+const shopping = require("./shopping-command");
 
 admin.initializeApp();
 
@@ -370,34 +371,13 @@ exports.archiveOldRequests = functions
     let moved = 0;
 
     for (const [familyId, fam] of Object.entries(families)) {
-      if (!fam || !fam.requests) continue;
-      const updates = {};
-      for (const [rid, r] of Object.entries(fam.requests)) {
-        if (!r || r.status !== "done") continue;
-        if ((r.completedAt || 0) >= cutoff) continue;
-        updates[`families/${familyId}/archive/requests/${rid}`] = r;
-        updates[`families/${familyId}/requests/${rid}`] = null;
-        const comments = fam.comments && fam.comments[rid];
-        if (comments) {
-          updates[`families/${familyId}/archive/comments/${rid}`] = comments;
-          updates[`families/${familyId}/comments/${rid}`] = null;
-        }
-        moved++;
-      }
-      if (Object.keys(updates).length) {
-        try {
-          await db.ref().update(updates); // 家族単位でアトミックに移動
-        } catch (e) {
-          console.error("archive failed for", familyId, e);
-        }
-      }
-      // 古いウィークリーミッションの週データを掃除（今週を含め直近5週だけ残す）
-      if (fam.weekly) {
-        const keys = Object.keys(fam.weekly).sort().reverse();
-        for (const oldKey of keys.slice(5)) {
-          try { await db.ref(`families/${familyId}/weekly/${oldKey}`).remove(); }
-          catch (e) { console.error("weekly cleanup failed", familyId, oldKey, e); }
-        }
+      if (!fam || !fam.requests && !fam.weekly) continue;
+      try {
+        // Re-check current state: do not archive a row that a buyer reopened
+        // after the scheduler's initial scan.
+        moved += await require("./shopping-command").archiveFamily(db.ref("families/" + familyId), cutoff);
+      } catch (e) {
+        console.error("archive failed for", familyId, e);
       }
     }
     console.log(`archived ${moved} requests (older than ${ARCHIVE_AFTER_DAYS} days)`);
@@ -446,19 +426,6 @@ exports.notifyReaction = functions
     }
     return null;
   });
-
-/**
- * ごほうびポイントの付与・返却（サーバー側）。
- * クライアントで付与するとルールで偽造を防げないため、status の遷移を見て
- * サーバーが加減算する。同じ update が二重に届いても遷移は1回しか起きないので
- * 二重付与にならない。
- * - claimed/open → done: 完了者に付与（ふつう1 / 大変2 / めちゃ大変3、急ぎ+1）
- * - done → open: 完了していた人から同額を返却（0未満にはしない）
- */
-function requestPoints(r) {
-  const base = r.diff === "extreme" ? 3 : r.diff === "hard" ? 2 : 1;
-  return base + (r.urgent ? 1 : 0);
-}
 
 // ===== ウィークリーミッション（定番ミッション） =====
 // 家族からもらうミッションとは別の、毎週自動リセットされる定番ミッション。
@@ -514,6 +481,12 @@ async function bumpWeekly(familyId, uid, metric, delta) {
   }
 }
 
+// Keep the existing trigger name but retire its legacy financial writes.
+// DEPLOY ORDER: publish hardened RTDB rules first, drain/audit the old
+// operation + old trigger queue, then deploy this version (gate OFF).
+// Even after disabling the callable gate, late unmarked events cannot
+// change balances. Never re-enable legacy direct status writes as rollback.
+// Old in-flight function instances still require the pre-deploy drain.
 exports.awardPoints = functions
   .region(REGION)
   .runWith(RUNTIME_OPTS)
@@ -523,28 +496,15 @@ exports.awardPoints = functions
     const before = change.before.val() || {};
     const after = change.after.val() || {};
     if (before.status === after.status) return null;
-    const { familyId } = context.params;
-    const db = admin.database();
-    try {
-      if (after.status === "done" && before.status !== "done" && after.completedBy) {
-        const pts = requestPoints(after);
-        await db
-          .ref(`families/${familyId}/points/${after.completedBy}`)
-          .transaction((v) => Math.max(0, (v || 0) + pts));
-        // ウィークリーミッションの進捗
-        await bumpWeekly(familyId, after.completedBy, "completed", 1);
-        if (after.urgent) await bumpWeekly(familyId, after.completedBy, "urgentCompleted", 1);
-      } else if (before.status === "done" && after.status !== "done" && before.completedBy) {
-        const pts = requestPoints(before);
-        await db
-          .ref(`families/${familyId}/points/${before.completedBy}`)
-          .transaction((v) => Math.max(0, (v || 0) - pts));
-        await bumpWeekly(familyId, before.completedBy, "completed", -1);
-        if (before.urgent) await bumpWeekly(familyId, before.completedBy, "urgentCompleted", -1);
-      }
-    } catch (e) {
-      console.error("awardPoints failed", familyId, e);
-    }
+    if (after.shoppingMutation === "atomic-v1" && after.shoppingRevision &&
+        before.shoppingRevision !== after.shoppingRevision) return null;
+    // An unmarked update after cutover needs operator reconciliation, not
+    // automatic credit/debit. Do not log personal item/user content.
+    console.warn("LEGACY_SHOPPING_EVENT_AFTER_CUTOVER", {
+      eventId: context.eventId || null,
+      familyId: context.params.familyId,
+      requestId: context.params.requestId
+    });
     return null;
   });
 
@@ -910,3 +870,11 @@ exports.redeemFamilyInvite = functions.region(REGION).runWith(RUNTIME_OPTS)
       throw e;
     }
   });
+
+// Deploy only after the hardened rules have stopped legacy status writes and
+// old events have been drained/audited. Keep the gate off until this version,
+// including audit-only awardPoints, and the new client are verified.
+const { makeShoppingHandler } = require("./shopping-callable");
+exports.shoppingCommand = functions.region(REGION).runWith(RUNTIME_OPTS).https.onCall(
+  makeShoppingHandler({functions,admin,sendToFamily})
+);

@@ -23,6 +23,9 @@ jobs:
       - name: レシピのセッション境界・一括追加の合成検査
         run: node tests/recipe-session-scope.cjs
 
+      - name: FCM通知の遷移先とSDKクリック伝播の合成検査
+        run: node --test tests/notification-routing.cjs
+
       - name: HTML インラインスクリプトの構文チェック（app.html / index.html / contact.html）
         run: |
           node -e '

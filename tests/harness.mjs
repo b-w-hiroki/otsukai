@@ -51,7 +51,15 @@ export async function startHarness(opts = {}) {
   } = opts;
 
   const stub = await readFile(join(HERE, "fb-stub.js"), "utf8");
-  const authStub = stub
+  // Same pure production planner, adapted only for the in-memory browser stub.
+  // Do not treat this as a Firebase Callable or transaction test.
+  const source = await readFile(join(ROOT, "functions", "shopping-command.js"), "utf8");
+  const header = 'const { createHash } = require("node:crypto");';
+  const hash = 'const hash = v => createHash("sha256").update(JSON.stringify(v)).digest("hex");';
+  const exportsAt = source.indexOf('module.exports=');
+  if (!source.includes(header) || !source.includes(hash) || exportsAt < 0) throw new Error("shopping planner adapter contract changed");
+  const planner = source.slice(0, exportsAt).replace(header, "").replace(hash, "const hash = v => JSON.stringify(v);");
+  const authStub = ("(()=>{\n"+planner+"self.__shoppingPlanner={plan};\n})();\n"+stub)
     .replace(
       'currentUser: { uid: "uid-parent", metadata: { lastSignInTime: new Date().toISOString() }, delete: async () => {} },',
       authUser === "signed-out"

@@ -83,7 +83,14 @@
       }),
     }),
     messaging: Object.assign(() => ({ onMessage() {}, getToken: async () => null }), { isSupported: () => false }),
-    app: () => ({ functions: () => ({ httpsCallable: () => async () => { throw new Error("functions未デプロイ（スタブ）"); } }) }),
+    app: () => ({ functions: () => ({ httpsCallable: name => async cmd => {
+  if(name!=="shoppingCommand")throw new Error("functions未デプロイ（スタブ）");
+  try{
+    const out=self.__shoppingPlanner.plan(getAt("families/"+cmd.familyId),authObj.currentUser.uid,cmd);
+    if(!out.replay)setAt("families/"+cmd.familyId,out.next);
+    return {data:{...out.receipt,replayed:out.replay}};
+  }catch(e){e.code="functions/"+e.code;throw e;}
+} }) }),
   };
 
   // Namespaced compat API used by the real SDK for server-side increments.

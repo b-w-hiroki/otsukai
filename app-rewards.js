@@ -2,51 +2,122 @@
 // 元 app.js の 1134〜1366行目。index.html の <script> 順で他の app-*.js と読み込み順が保証される
 // （クラシックスクリプトなのでグローバルスコープを共有。type="module" にはしていない）。
 
-// ===== ごほうびポイント =====
-// ポイントの付与・返却はサーバー側（Cloud Functions の awardPoints）が status の
-// 遷移を見て行う。クライアントで付与するとルールで偽造を防げないため。
-// 獲得トーストは points リスナーの残高差分で表示する（attachFamilyListeners 参照）。
-
-// 完了の二度押し・同時完了で二重付与にならないよう、
-// トランザクションで「done でないときだけ」完了させる。
-const completingIds = new Set();
-async function completeRequest(id) {
-  if (completingIds.has(id)) return;
-  completingIds.add(id);
+// ===== 買い物状態の確定 =====
+// 状態・統計・在庫・ポイントは信頼済み Callable の家族トランザクションで確定。
+// 曖昧な通信結果は別IDで再実行せず、端末に保存した操作IDで再確認する。
+const shoppingInFlight = new Set();
+function shoppingProjection(row) {
+  return [row.shoppingRevision ?? null, row.status ?? null, row.claimedBy ?? null,
+    row.claimedAt ?? null, row.completedBy ?? null, row.completedAt ?? null,
+    row.requestedBy ?? null, row.requestedAt ?? null, row.name ?? null,
+    row.diff ?? null, row.urgent ?? null, row.assignedTo ?? null];
+}
+function shoppingPendingPrefix(uid=state.uid,familyId=state.familyId) {
+  return "otsukai.pending-command.v1:" + encodeURIComponent(uid) + ":" + encodeURIComponent(familyId) + ":";
+}
+function shoppingPending() {
+  if (!state.uid || !state.familyId) return [];
+  const prefix = shoppingPendingPrefix(), result = [];
   try {
-    const res = await familyRef().child("requests/" + id).transaction((cur) => {
-      if (cur === null) return cur;      // まだローカルに無い/削除済み → そのまま
-      if (cur.status === "done") return; // すでに完了 → 中断（二重付与防止）
-      return { ...cur, status: "done", completedBy: state.uid, completedAt: now() };
-    });
-    if (!res.committed) return;
-    bumpStat("completedCount");
-    const doneName = res.snapshot.val() && res.snapshot.val().name;
-    if (doneName) replenishMatchingStocks(doneName);
-    showToast("✅ 完了！", { sound: false });
-    celebrate();
+    for (let i=0; i<localStorage.length; i++) {
+      const key=localStorage.key(i);
+      if (!key?.startsWith(prefix)) continue;
+      const command=JSON.parse(localStorage.getItem(key));
+      if (command && command.familyId===state.familyId && key===prefix+command.opId) result.push({key,command});
+    }
+  } catch (e) { console.warn("shopping pending unavailable"); }
+  return result;
+}
+function shoppingUuid() {
+  if (typeof crypto.randomUUID === "function") return crypto.randomUUID();
+  const b=crypto.getRandomValues(new Uint8Array(16)); b[6]=(b[6]&15)|64;b[8]=(b[8]&63)|128;
+  const h=Array.from(b,x=>x.toString(16).padStart(2,"0")).join("");
+  return [h.slice(0,8),h.slice(8,12),h.slice(12,16),h.slice(16,20),h.slice(20)].join("-");
+}
+function refreshShoppingPending() {
+  if ($("shopping-summary") && state.familyId) renderShoppingSummary(Object.values(state.requests));
+}
+async function submitShoppingCommand(entry) {
+  const {key,command}=entry, uid=state.uid, familyId=state.familyId, scope=shoppingScope;
+  if (!shoppingReady() || command.familyId!==familyId ||
+      !key.startsWith(shoppingPendingPrefix(uid,familyId)) || shoppingInFlight.has(key)) return false;
+  shoppingInFlight.add(key);
+  refreshShoppingPending();
+  try {
+    await loadFunctionsSdk();
+    if (!shoppingScopeCurrent(scope) || auth.currentUser?.uid!==uid) return false;
+    const call=firebase.app().functions("asia-southeast1").httpsCallable("shoppingCommand");
+    const res=await call(command);
+    if (res?.data?.opId!==command.opId || res?.data?.revision!==command.opId) throw new Error("RESULT_UNKNOWN");
+    localStorage.removeItem(key);
+    if (shoppingScopeCurrent(scope)) {
+      const msgs={claim:"買うよを登録しました",unclaim:"買うよを取り消しました",complete:"購入を確認しました",reopen:"買い物リストに戻しました",delete:"削除しました"};
+      showToast(res.data.replayed?"操作結果を確認しました":msgs[command.kind],{sound:false});
+      if (command.kind==="complete" && !res.data.replayed) celebrate();
+    }
+    return true;
   } catch (e) {
-    console.error(e);
-    showToast("⚠️ 完了にできませんでした。通信環境を確認してください");
+    const code=String(e?.code||"").replace(/^functions\//,"");
+    // Definite rejection: no automatic retry. An unknown result retains the same key.
+    const releasePaused=String(e?.message||"").includes("RELEASE_DISABLED");
+    const definite=!releasePaused && ["invalid-argument","permission-denied","unauthenticated","already-exists","failed-precondition"].includes(code);
+    if (definite) { try { localStorage.removeItem(key); } catch {} }
+    if (shoppingScopeCurrent(scope)) {
+      const msg=String(e?.message||"");
+      showToast(msg.includes("LEGACY_RECONCILE")?"購入の証跡が確認できないため、取り消しできません。履歴は保持されます":
+        msg.includes("RELEASE_DISABLED")?"買い物状態の更新は準備中です":
+        definite?"操作できませんでした。一覧を確認してください":"結果が未確認です。操作を再確認してください",{sound:false});
+    }
+    return false;
   } finally {
-    completingIds.delete(id);
+    shoppingInFlight.delete(key);
+    if (shoppingScopeCurrent(scope)) refreshShoppingPending();
   }
 }
-async function reopenRequest(id) {
-  // ポイント返却はサーバー側（awardPoints が done→open の遷移で実施）。
-  // 統計の完了数はここで戻す（完了→戻す→完了の繰り返しでMVP集計が水増しされないように）。
-  const r = state.requests[id];
-  const wasDoneBy = r && r.status === "done" ? r.completedBy : null;
-  if (!(await dbOp(familyRef().child("requests/" + id).update({
-    status: "open", completedBy: null, completedAt: null, claimedBy: null, claimedAt: null
-  }), "戻せませんでした"))) return;
-  if (wasDoneBy) adjustStat(wasDoneBy, "completedCount", -1);
+async function runShoppingCommand(kind,id,row,allowOther=false) {
+  if (!shoppingReady()) { showToast("同期を確認してから操作してください",{sound:false});return false; }
+  if (!row || !id) return false;
+  const previous=shoppingPending().find(e=>e.command.id===id);
+  if (previous) { showToast("未確認の操作があります。「操作結果を確認」から再確認してください",{sound:false});return false; }
+  const command={kind,id,familyId:state.familyId,opId:shoppingUuid(),expected:shoppingProjection(row),allowOther};
+  const key=shoppingPendingPrefix()+command.opId;
+  // Never dispatch an operation we cannot persist before the first send.
+  try { localStorage.setItem(key,JSON.stringify(command)); }
+  catch { showToast("操作を記録できません。端末の空き容量を確認してください",{sound:false});return false; }
+  return submitShoppingCommand({key,command});
 }
-async function deleteRequest(id) {
-  const r = state.requests[id];
-  const label = r && r.name ? `「${r.name}」` : "この依頼";
-  if (!confirm(`${label}を削除しますか？\n\n一度削除すると元に戻せません。`)) return;
-  await dbOp(familyRef().child("requests/" + id).remove(), "削除できませんでした");
+async function recheckShoppingCommands() {
+  if (!shoppingReady()) return;
+  const scope=shoppingScope;
+  for (const entry of shoppingPending()) {
+    if (!shoppingScopeCurrent(scope) || !shoppingReady()) break;
+    await submitShoppingCommand(entry);
+  }
+}
+async function completeRequest(id,row=state.requests[id],allowOther=false) {
+  return runShoppingCommand("complete",id,row,allowOther);
+}
+// Only recognize local candidates; the server must still validate the original receipt.
+function canAttemptShoppingReopen(row) {
+  const c = row?.shoppingCompletion;
+  return row?.status === "done" && row.shoppingMutation === "atomic-v1" &&
+    typeof c?.opId === "string" && c.opId.length > 0 &&
+    c.opId === row.shoppingRevision && typeof c.uid === "string" &&
+    c.uid.length > 0 && c.uid === row.completedBy &&
+    Number.isSafeInteger(c.points) && c.points >= 1 && c.points <= 4 &&
+    typeof c.week === "string" && /^\d{4}-W\d{2}$/.test(c.week);
+}
+async function reopenRequest(id,row=state.requests[id]) {
+  if (!canAttemptShoppingReopen(row)) {
+    showToast("取り消しに必要な購入記録がありません",{sound:false});
+    return false;
+  }
+  return runShoppingCommand("reopen",id,row);
+}
+async function deleteRequest(id,row=state.requests[id]) {
+  const label = row && row.name ? "「"+row.name+"」" : "この依頼";
+  if (!confirm(label+"を削除しますか？\n\n一度削除すると元に戻せません。")) return false;
+  return runShoppingCommand("delete",id,row);
 }
 async function bumpStat(field) {
   // 統計はおまけなので、失敗しても本処理を止めない（エラートーストも出さない）
@@ -56,14 +127,6 @@ async function bumpStat(field) {
     await familyRef().child(`stats/${state.uid}/lastActiveAt`).set(now());
   } catch (e) { console.error("bumpStat failed", e); }
 }
-// 任意メンバーの統計を増減（0未満にはしない）。完了取り消し時の完了数戻しに使う。
-async function adjustStat(uid, field, delta) {
-  if (!uid || !delta) return;
-  try {
-    await familyRef().child(`stats/${uid}/${field}`).transaction((v) => Math.max(0, (v || 0) + delta));
-  } catch (e) { console.error("adjustStat failed", e); }
-}
-
 // ===== ウィークリーミッション（定番ミッション） =====
 // 家族からもらうミッションとは別の、毎週自動リセットの定番ミッション。
 // 進捗カウント・達成判定・ポイント付与はすべてサーバー（functions の bumpWeekly）。

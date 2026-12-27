@@ -14,6 +14,10 @@ await sleep(800);
 check("履歴シートが開く", await page.locator("#history-sheet.open").count() === 1);
 const rows = await page.locator("#history-list .req-row").count();
 check("履歴に多数のアイテム", rows >= 20, rows + "件");
+const legacy = page.locator("#history-list .req-row").filter({hasText:"オレンジジュース"});
+check("旧購入は表示・金額記録を維持し、取り消しを案内", await legacy.isVisible() &&
+  await legacy.locator(".cost-btn").isVisible() && (await legacy.innerText()).includes("取り消し対象外"));
+check("旧購入に取り消し操作は出ない", await legacy.locator('[data-act="reopen"]').count()===0);
 
 // シートが画面内に収まっているか
 const sheetBox = await page.locator("#history-sheet").boundingBox();
@@ -51,4 +55,17 @@ await page.click("#btn-history-close");
 await sleep(500);
 check("スクロール後も閉じられる", await page.locator("#history-sheet.open").count() === 0);
 
+// 新規購入の証跡を同じplannerで生成し、履歴からの取消を確認。
+const dbBefore=await page.evaluate(async()=>JSON.stringify((await db.ref("families/fam1/requests/r6").once("value")).val()));
+const total=await page.evaluate(async()=>(await db.ref("families/fam1/stats/uid-parent/completedCount").once("value")).val());
+await page.click('[data-check="r1"]');
+await page.waitForFunction(()=>state.requests.r1.status==="claimed");
+await page.click('[data-complete="r1"]');
+await page.waitForFunction(()=>state.requests.r1.status==="done");
+await t.openHistory();
+check("新版購入は取り消しボタンあり", await page.locator('[data-act="reopen"][data-id="r1"]').isVisible());
+await page.click('[data-act="reopen"][data-id="r1"]');
+await page.waitForFunction(()=>state.requests.r1.status==="open");
+check("新版購入の取消で統計が一度戻る", await page.evaluate(async n=>(await db.ref("families/fam1/stats/uid-parent/completedCount").once("value")).val()===n,total));
+check("旧購入履歴は変更されない", dbBefore===await page.evaluate(async()=>JSON.stringify((await db.ref("families/fam1/requests/r6").once("value")).val())));
 await t.finish();
