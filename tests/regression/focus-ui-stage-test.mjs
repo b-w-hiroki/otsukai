@@ -120,6 +120,13 @@ try {
   });
   await p.waitForFunction(()=>state.requests.b?.name==="別家族品");
   check("family reattachment clears old rows/filter",await p.locator("#list-open").innerText().then(s=>s.includes("別家族品")&&!s.includes("QA追加品"))&&await p.locator("#shopping-all").getAttribute("aria-pressed")==="true");
+  // UI-only fault controls: a missing snapshot and confirmed empty list are different.
+  await p.evaluate(()=>{ state.requests={}; shoppingScope.snapshot=false; renderRequests(); });
+  check("unsynchronized empty family is not onboarding",await p.locator("#list-open [role=status]").innerText()==="買い物リストの同期を確認中");
+  await p.evaluate(()=>{ shoppingScope.snapshot=true; shoppingScope.online=true; shoppingScope.reloadRequired=false; renderRequests(); });
+  check("confirmed empty family retains existing onboarding",await p.locator("#list-open [role=status]").count()===0&&await p.locator("#list-open").innerText().then(s=>s.length>0));
+  await p.evaluate(()=>{ shoppingScope.online=false; renderRequests(); });
+  check("disconnected empty family is not confirmed empty",await p.locator("#list-open [role=status]").isVisible());
 } catch(e){check("scenario completed",false,String(e));await t.shot("focus-failure").catch(()=>{});}
 check("no caught initialization or listener errors",problems.length===0,problems.join("\n"));
 await t.finish();

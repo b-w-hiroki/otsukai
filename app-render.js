@@ -429,7 +429,8 @@ function renderRequests() {
   if (state.shoppingOwnOnly && !items.length) {
     html = emptyHtml("自分の担当はありません");
   } else if (!hasAny) {
-    html = howtoHtml();
+    // An absent/invalid snapshot is not a confirmed empty family list.
+    html = shoppingReady() ? howtoHtml() : `<div class="empty" role="status">買い物リストの同期を確認中</div>`;
   } else {
     // 買い物リスト: セクション見出し付きチェックリスト
     let openBody;
