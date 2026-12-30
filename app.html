@@ -16,7 +16,7 @@
   <meta name="apple-mobile-web-app-title" content="おつかい" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" />
-  <link rel="stylesheet" href="./styles.css?v=175" />
+  <link rel="stylesheet" href="./styles.css?v=176" />
 </head>
 <body>
   <!-- 横持ち検知（スマホの横持ちのみ対象）。manifest.json の orientation:portrait は
@@ -623,9 +623,9 @@
         <div class="setup-form">
           <input id="new-name" placeholder="買いたいもの（例: 牛乳）" maxlength="60" />
           <div>
-            <label style="font-size:10px;font-weight:800;color:var(--muted);text-transform:uppercase;letter-spacing:0.5px;display:block;margin-bottom:4px;">カテゴリ（必須・いずれか1つをタップ）</label>
+            <label style="font-size:10px;font-weight:800;color:var(--muted);text-transform:uppercase;letter-spacing:0.5px;display:block;margin-bottom:4px;">カテゴリ（必須）</label>
             <div id="new-category" class="cat-chips">
-              <button type="button" class="cat-chip" data-cat="food">🍎 食品</button>
+              <button type="button" class="cat-chip selected" data-cat="food">🍎 食品</button>
               <button type="button" class="cat-chip" data-cat="daily">🧻 日用品</button>
               <button type="button" class="cat-chip" data-cat="other">📦 その他</button>
             </div>
@@ -765,9 +765,9 @@
         <div class="setup-form">
           <input id="stock-name" placeholder="商品名（例: シャンプー、醤油）" maxlength="40" />
           <div>
-            <label style="font-size:10px;font-weight:800;color:var(--muted);text-transform:uppercase;letter-spacing:0.5px;display:block;margin-bottom:4px;">カテゴリ（必須・いずれか1つをタップ）</label>
+            <label style="font-size:10px;font-weight:800;color:var(--muted);text-transform:uppercase;letter-spacing:0.5px;display:block;margin-bottom:4px;">カテゴリ（必須）</label>
             <div id="stock-category" class="cat-chips">
-              <button type="button" class="cat-chip" data-cat="food">🍎 食品</button>
+              <button type="button" class="cat-chip selected" data-cat="food">🍎 食品</button>
               <button type="button" class="cat-chip" data-cat="daily">🧻 日用品</button>
               <button type="button" class="cat-chip" data-cat="other">📦 その他</button>
             </div>
@@ -997,15 +997,15 @@
        読み込み順はこの並び順で保証される（後続ファイルは先行ファイルの関数・状態を参照できる）。 -->
   <!-- お知らせのデータ（news.html と共通）。依存なしなので app-*.js より前でよい -->
   <script src="./news.js"></script>
-  <script src="./app-core.js?v=175"></script>
-  <script src="./app-requests.js?v=175"></script>
-  <script src="./app-rewards.js?v=175"></script>
-  <script src="./app-stock.js"></script>
+  <script src="./app-core.js?v=176"></script>
+  <script src="./app-requests.js?v=176"></script>
+  <script src="./app-rewards.js?v=176"></script>
+  <script src="./app-stock.js?v=176"></script>
   <script src="./app-mission-admin.js"></script>
-  <script src="./app-render.js?v=175"></script>
+  <script src="./app-render.js?v=176"></script>
   <script src="./app-notify.js"></script>
   <script src="./app-lowstock.js"></script>
   <script src="./app-history.js"></script>
-  <script src="./app-init.js?v=175"></script>
+  <script src="./app-init.js?v=176"></script>
 </body>
 </html>

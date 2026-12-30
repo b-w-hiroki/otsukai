@@ -419,7 +419,7 @@ function wireGlobalEvents() {
       if ($("btn-bulk-float").disabled || $("bulk-sheet").hidden || $("bulk-sheet").inert) return;
       if ($("sheet-add")?.classList.contains("open")) {
         if (editingRequestId || addingRequest) return;
-        const draft = $("new-name").value.trim() || selectedCategory || selectedDestination ||
+        const draft = $("new-name").value.trim() || (selectedCategory !== DEFAULT_CATEGORY) || selectedDestination ||
           pendingReqPhoto || existingReqPhotoUrl || $("new-urgent").checked ||
           $("new-diff").value !== "normal" || $("new-continue-add").checked || hasOptionalFieldValues();
         if (draft && !confirm("入力途中の1品を破棄して、まとめて追加へ切り替えますか？")) return;

@@ -36,12 +36,11 @@ check("メモ追記後、行にメモのヒントが表示される", (await pag
 await page.screenshot({path:`${OUT}/se2-memo.png`});
 await milk.locator(".check-main").click(); await sleep(400); // 詳細を閉じておく（次の検証で複数開いた状態にしないため）
 
-// --- ストックの新規登録はカテゴリが必須。選ぶと買い物リストにも引き継がれる ---
+// --- ストックの新規登録は食品が初期選択。変更すると買い物リストにも引き継がれる ---
 await page.click('[data-tab="stock"]'); await sleep(500);
 await page.click("#btn-stock-register"); await sleep(400);
+check("食品が初期選択される", await page.locator('#stock-category .cat-chip[data-cat="food"].selected').isVisible());
 await page.fill("#stock-name", "洗濯洗剤");
-await page.click("#btn-add-stock"); await sleep(400);
-check("カテゴリ未選択では登録できない（シートが開いたまま）", await page.locator("#stock-sheet.open").count()===1);
 await page.click('#stock-category .cat-chip[data-cat="daily"]');
 await page.click("#btn-add-stock"); await sleep(500);
 check("カテゴリを選ぶと登録できる", (await page.locator("#stock-low-section, #stock-ok-section, #stock-out-section").allInnerTexts()).join("").includes("洗濯洗剤"));

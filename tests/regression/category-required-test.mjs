@@ -1,50 +1,86 @@
-// カテゴリ選択の必須化を検証する。
-// 意図せず「未分類」になってしまうのを防ぐため、追加/編集シート・よく買うもの登録シートの
-// どちらも 🍎食品/🧻日用品/📦その他 のいずれかを明示的にタップしないと保存できない
-// （当てはまるものが無ければ「📦その他」を選ぶ想定で、「未分類」という選択肢は無い）。
+// 新規は食品を初期選択し、既存カテゴリと未分類の編集ルールは維持する。
 import { startHarness } from "../harness.mjs";
 const t = await startHarness({ noAnimation: true });
 const { page, sleep } = t;
 const check = t.check;
-
-const categoryOf = async (name) =>
-  page.evaluate(async (n) => {
-    const snap = await firebase.database().ref("families/fam1/requests").once("value");
-    const hit = Object.values(snap.val() || {}).find((r) => r && r.name === n);
-    return hit ? hit.category : undefined;
-  }, name);
-
+const categoryOf = (collection, name) => page.evaluate(async ({collection, name}) => {
+  const snap = await firebase.database().ref("families/fam1/" + collection).once("value");
+  const hit = Object.values(snap.val() || {}).find(r => r && r.name === name);
+  return hit ? hit.category : undefined;
+}, {collection, name});
+const chip = (selector, cat) => page.locator(`#${selector} .cat-chip[data-cat="${cat}"]`);
+const selected = (selector, cat) => chip(selector, cat).evaluate(el => el.classList.contains("selected"));
 await t.ready();
 
-// --- おつかい追加: カテゴリを選ばずに追加しようとするとブロックされる ---
+for (const width of [320, 390]) {
+  await page.setViewportSize({ width, height: width === 320 ? 568 : 844 });
+  await page.click("#btn-add-float");
+  check(`${width}px: 食品が初期選択`, await selected("new-category", "food"));
+  check(`${width}px: 選択は1件のみ`, await page.locator("#new-category .selected").count() === 1);
+  if (width === 390) {
+    await chip("new-category", "food").click();
+    check("選択済みの食品をタップしても解除されない", await selected("new-category", "food"));
+  }
+  const name = "りんご" + width;
+  await page.fill("#new-name", name);
+  await page.click("#btn-add-request");
+  await sleep(600);
+  check(`${width}px: 選択操作なしで食品として保存`, await categoryOf("requests", name) === "food");
+}
+
 await page.click("#btn-add-float");
-await sleep(500);
 await page.fill("#new-name", "洗濯ネット");
-const beforeCount = await page.locator(".check-row").count();
+await chip("new-category", "other").click();
 await page.click("#btn-add-request");
-await sleep(400);
-const toast1 = await page.locator("#toasts").innerText().catch(() => "");
-check("カテゴリ未選択だとトーストで案内される", toast1.includes("カテゴリを選んでください"), toast1);
-check("追加されていない", (await page.locator(".check-row").count()) === beforeCount);
-check("シートは開いたまま", await page.locator("#sheet-add.open").isVisible());
-
-// --- 当てはまるものが無ければ「📦その他」を選んで保存する ---
-await page.click('#new-category .cat-chip[data-cat="other"]');
-await page.click("#btn-add-request");
-await sleep(1000);
-check("その他を選ぶと追加できる", (await page.locator(".check-row").count()) === beforeCount + 1);
-check("category が \"other\" として保存される", (await categoryOf("洗濯ネット")) === "other");
-
-// --- 編集を開くと、選んだカテゴリのチップがすでに選択されている（再選択を強制しない） ---
-const row = page.locator(".check-row").filter({ hasText: "洗濯ネット" }).first();
-await row.locator(".check-main").click();
-await sleep(500);
-await page.locator(".check-detail [data-edit-btn]").first().click();
-await sleep(500);
-check("編集シートで「📦その他」が選択済みになっている",
-  await page.locator('#new-category .cat-chip[data-cat="other"]').evaluate((el) => el.classList.contains("selected")));
+await sleep(600);
+check("その他として保存", await categoryOf("requests", "洗濯ネット") === "other");
+await page.click("#btn-add-float");
+check("開き直すと食品に戻る", await selected("new-category", "food"));
 await page.click("#btn-sheet-close");
+const edit = async name => {
+  const id = await page.evaluate(async name => {
+    const snap = await firebase.database().ref("families/fam1/requests").once("value");
+    return Object.entries(snap.val() || {}).find(([, r]) => r && r.name === name)?.[0];
+  }, name);
+  const btn = page.locator(`[data-edit-btn="${id}"]`);
+  if (!(await btn.isVisible())) {
+    await page.locator(".check-row", { hasText: name }).first().locator(".check-main").click();
+  }
+  await btn.click();
+};
+await edit("洗濯ネット");
+check("編集時はその他のまま", await selected("new-category", "other"));
+await page.click("#btn-add-request");
 await sleep(400);
+check("カテゴリを変えない編集で既存値を維持", await categoryOf("requests", "洗濯ネット") === "other");
+await page.evaluate(async () => firebase.database().ref("families/fam1/requests").push().set({
+  name: "旧未分類品", diff: "normal", status: "open", requestedBy: "uid-parent", requestedAt: Date.now()
+}));
+await sleep(400);
+await edit("旧未分類品");
+check("旧未分類の編集は勝手に食品にしない", await page.locator("#new-category .selected").count() === 0);
+await page.click("#btn-add-request");
+check("旧未分類のまま保存できない", await page.locator("#sheet-add.open").isVisible() &&
+  (await page.locator("#toasts").innerText()).includes("カテゴリを選んでください"));
+await chip("new-category", "daily").click();
+await page.click("#btn-add-request");
+await sleep(400);
+check("明示選択で旧未分類品を保存", await categoryOf("requests", "旧未分類品") === "daily");
 
+await page.click('[data-tab="stock"]');
+await page.click("#btn-stock-register");
+check("ストックでも食品が初期選択", await selected("stock-category", "food"));
+await page.fill("#stock-name", "バナナ試験");
+await page.click("#btn-add-stock");
+await sleep(600);
+check("ストックも食品として保存", await categoryOf("stocks", "バナナ試験") === "food");
+await page.click("#btn-stock-register");
+await chip("stock-category", "daily").click();
+await chip("stock-category", "daily").click();
+check("選択済みの日用品をタップしても解除されない", await selected("stock-category", "daily"));
+await page.click("#btn-stock-sheet-close");
+await page.click("#btn-stock-register");
+check("ストックも開き直すと食品に戻る", await selected("stock-category", "food"));
+await page.click("#btn-stock-sheet-close");
 check("廃止した登録ボタンは存在しない", await page.locator("#btn-shortcut-register").count() === 0);
 await t.finish();

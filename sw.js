@@ -3,17 +3,17 @@
 // ・Firebase SDK（gstatic.com）や設定・アイコンなどの静的アセットはプリキャッシュし、
 //   キャッシュ優先で返す（圏外でもアプリが起動できるように）。
 // アプリ本体 = app.html、紹介ページ = index.html（ルート）、プロジェクトハブ = hub.html。
-const CACHE = "otsukai-v175";
+const CACHE = "otsukai-v176";
 // app.html と今回変更したスクリプト・CSSは同一世代で取得できた場合だけ切り替える。
 // v169 等の旧版が新HTMLをオンラインで返しても、明示的な版付きURLは旧キャッシュに命中しない。
 const SHELL_VERSION = CACHE.slice("otsukai-v".length);
 const VERSIONED_SHELL = [
-  "./styles.css", "./app-core.js", "./app-requests.js", "./app-render.js", "./app-init.js", "./app-rewards.js"
+  "./styles.css", "./app-core.js", "./app-requests.js", "./app-render.js", "./app-init.js", "./app-rewards.js", "./app-stock.js"
 ];
 const REQUIRED_SHELL = [
   "./app.html",
   ...VERSIONED_SHELL.map(path => path + "?v=" + SHELL_VERSION),
-  "./firebase-config.js", "./news.js", "./app-stock.js",
+  "./firebase-config.js", "./news.js",
   "./app-mission-admin.js", "./app-notify.js", "./app-lowstock.js", "./app-history.js"
 ];
 
