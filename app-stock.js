@@ -11,7 +11,7 @@ const STOCK_LEVEL = {
 const STOCK_NEXT = { ok: "low", low: "out", out: "ok" };
 let stockAddLevel = "ok";
 // カテゴリ（買い物リストと同じ CATEGORY を使う。買い物リストに追加するときそのまま引き継ぐため）
-let stockAddCategory = null;
+let stockAddCategory = DEFAULT_CATEGORY;
 function setStockCategory(cat) {
   stockAddCategory = cat && CATEGORY[cat] ? cat : null;
   document.querySelectorAll("#stock-category .cat-chip").forEach((b) => {
@@ -21,7 +21,7 @@ function setStockCategory(cat) {
 function wireStockCategoryChips() {
   document.querySelectorAll("#stock-category .cat-chip").forEach((b) => {
     b.addEventListener("click", () => {
-      setStockCategory(b.dataset.cat === stockAddCategory ? null : b.dataset.cat);
+      setStockCategory(b.dataset.cat);
     });
   });
 }
@@ -72,7 +72,7 @@ function toggleStockMoreFields() { setStockMoreFieldsOpen(!$("stock-more-fields"
 function openStockSheet() {
   stockAddLevel = "ok";
   document.querySelectorAll(".slp-btn").forEach((b) => b.classList.toggle("active", b.dataset.lvl === "ok"));
-  setStockCategory(null);
+  setStockCategory(DEFAULT_CATEGORY);
   renderStockDestinationPicker();
   $("stock-name").value = "";
   $("stock-memo").value = "";

@@ -3,7 +3,7 @@
 // （クラシックスクリプトなのでグローバルスコープを共有。type="module" にはしていない）。
 
 // ===== Category =====
-// 固定3種のカテゴリ。追加・編集シートではいずれか1つを必ずタップしないと保存できない
+// 固定3種のカテゴリ。新規追加は食品を初期選択し、編集時は保存済みの値を表示する。
 // （選ばずに保存して意図せず未分類になる、を防ぐため。当てはまるものが無ければ
 // 「📦 その他」を選ぶ。「未分類」という選択肢は別途用意しない）。
 const CATEGORY = {
@@ -12,7 +12,8 @@ const CATEGORY = {
   other: { emoji: "📦", label: "その他", order: 2 },
 };
 const CATEGORY_NONE_ORDER = 3; // 未分類（"none" またはカテゴリ未設定）はカテゴリ付きの後ろに並べる
-let selectedCategory = null;
+const DEFAULT_CATEGORY = "food";
+let selectedCategory = DEFAULT_CATEGORY;
 
 function setSelectedCategory(cat) {
   selectedCategory = cat && CATEGORY[cat] ? cat : null;
@@ -23,8 +24,8 @@ function setSelectedCategory(cat) {
 function wireCategoryChips() {
   document.querySelectorAll("#new-category .cat-chip").forEach((b) => {
     b.addEventListener("click", () => {
-      // 同じチップをもう一度タップで解除
-      setSelectedCategory(b.dataset.cat === selectedCategory ? null : b.dataset.cat);
+      // 必須項目なので、選択済みのチップを押しても解除しない。
+      setSelectedCategory(b.dataset.cat);
     });
   });
 }
@@ -33,7 +34,7 @@ function categoryOrder(r) {
 }
 
 // ===== 行き先（家族共通の登録制。カテゴリと違い固定3種ではなく、設定タブで自由に追加/削除する） =====
-// 未設定でも困らない任意項目のため、カテゴリのような「必須タップ」は課さない。
+// 未設定でも困らない任意項目のため、カテゴリのような選択必須にはしない。
 let selectedDestination = null;
 
 // 登録順そのまま（destinations は push キーなので createdAt で並べる）を「行き先の並び順」とする。
@@ -162,7 +163,7 @@ function resetSheetToAddMode() {
   $("new-urgent").checked = false;
   $("new-diff").value = "normal";
   $("new-assignee").value = "";
-  setSelectedCategory(null);
+  setSelectedCategory(DEFAULT_CATEGORY);
   renderNewDestinationPicker();
   setReqPhotoPreview("");
   pendingReqPhoto = null;
